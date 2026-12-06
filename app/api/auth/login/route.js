@@ -38,6 +38,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'ভুল ইউজারনেম অথবা পাসওয়ার্ড।' }, { status: 401 });
     }
 
+    sheetsDb.triggerBackgroundPullIfStale(5000);
     const token = createSessionToken(user);
     const res = NextResponse.json(
       { user: sanitizeUser(user), token },

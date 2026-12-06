@@ -5,9 +5,10 @@ import { getCurrentUser, isValidMonthStr } from '@/lib/auth';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser('GET /api/dashboard');
   if (!user) return NextResponse.json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' }, { status: 401 });
 
+  sheetsDb.triggerBackgroundPullIfStale(12000);
   const state = await sheetsDb.readState();
   const { searchParams } = new URL(request.url);
   const today = formatLocalDate(0);

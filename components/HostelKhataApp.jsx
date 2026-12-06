@@ -30,6 +30,7 @@ const TABS = [
 
 export default function HostelKhataApp({ initialUser, initialHasUsers, initialSettings }) {
   const [user, setUser] = useState(initialUser);
+  const [sessionReady, setSessionReady] = useState(Boolean(initialUser));
   const [hasUsers, setHasUsers] = useState(initialHasUsers);
   const [settings, setSettings] = useState(initialSettings);
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -44,6 +45,8 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
   const [bills, setBills] = useState([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const loadSeqRef = useRef(0);
+  const syncTimerRef = useRef(null);
+  const syncRetryCountRef = useRef(0);
 
   // Modals
   const [bazarOpen, setBazarOpen] = useState(false);
@@ -63,7 +66,7 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
     }, 3600);
   }, []);
 
-  const loadAllData = useCallback(async () => {
+  const loadAllData = useCallback(async (retryCount = 0) => {
     if (!user) return;
     const seq = ++loadSeqRef.current;
     try {
@@ -86,13 +89,18 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
       if (dashRes.status === 401) {
         const meRes = await apiFetch('/api/auth/me');
         if (seq !== loadSeqRef.current) return;
-        const meData = meRes.ok ? await meRes.json() : null;
+        if (!meRes.ok) {
+          showToast('সার্ভারের সাথে সংযোগ করতে সমস্যা হয়েছে, আবার চেষ্টা করুন।', 'error');
+          return;
+        }
+        const meData = await meRes.json();
         if (!meData?.user) {
           clearStoredToken();
           setUser(null);
           showToast('সেশন মেয়াদ শেষ হয়েছে, আবার লগইন করুন।', 'error');
-        } else if (meData.token) {
-          setStoredToken(meData.token);
+        } else {
+          if (meData.token) setStoredToken(meData.token);
+          if (retryCount < 1) loadAllData(retryCount + 1);
         }
         return;
       }
@@ -114,6 +122,15 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
       if (dashRes.ok) {
         setDashboard(dashD);
         if (dashD.settings) setSettings(dashD.settings);
+        if (dashD.dbMeta?.pullInFlight && syncRetryCountRef.current < 2) {
+          syncRetryCountRef.current += 1;
+          if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+          syncTimerRef.current = setTimeout(() => {
+            loadAllData(0);
+          }, 2500);
+        } else {
+          syncRetryCountRef.current = 0;
+        }
       }
       if (bazRes.ok) setBazarList(bazD.bazar || []);
       if (shopRes.ok) setShoppingList(shopD.items || []);
@@ -128,6 +145,7 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
 
   useEffect(() => {
     if (user) {
+      setSessionReady(true);
       if (!getStoredToken()) {
         apiFetch('/api/auth/me')
           .then((r) => (r.ok ? r.json() : null))
@@ -137,19 +155,42 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
       loadAllData();
     } else if (getStoredToken()) {
       apiFetch('/api/auth/me')
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (d?.user) {
-            if (d.token) setStoredToken(d.token);
-            setUser(d.user);
-            setHasUsers(Boolean(d.hasUsers));
-            if (d.settings) setSettings(d.settings);
-          } else {
+        .then(async (r) => ({ ok: r.ok, data: r.ok ? await r.json() : null }))
+        .then(({ ok, data }) => {
+          if (data?.user) {
+            if (data.token) setStoredToken(data.token);
+            setUser(data.user);
+            setHasUsers(Boolean(data.hasUsers));
+            if (data.settings) setSettings(data.settings);
+          } else if (ok) {
             clearStoredToken();
           }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          setSessionReady(true);
+        });
+    } else {
+      setSessionReady(true);
     }
+    return () => {
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+    };
+  }, [user, loadAllData]);
+
+  useEffect(() => {
+    if (!user) return;
+    let lastFocusRefresh = Date.now();
+    const onFocus = () => {
+      if (Date.now() - lastFocusRefresh < 15000) return;
+      lastFocusRefresh = Date.now();
+      loadAllData(0);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [user, loadAllData]);
 
   async function handleLogout() {
@@ -192,7 +233,13 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
         ))}
       </div>
 
-      {!user ? (
+      {!sessionReady ? (
+        <main className="auth-shell">
+          <div className="auth-card">
+            <p className="hint" style={{ textAlign: 'center', margin: '1rem 0' }}>লগইন সেশন যাচাই হচ্ছে...</p>
+          </div>
+        </main>
+      ) : !user ? (
         <AuthView
           hasUsers={hasUsers}
           hostelName={hostelTitle}

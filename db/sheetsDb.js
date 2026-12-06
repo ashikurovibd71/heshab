@@ -190,6 +190,23 @@ function appendActivityLog(draft, { user, date, action, category, summary, amoun
   });
 }
 
+function toLocalDateStr(val) {
+  const s = String(val || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function toLocalMonthStr(val) {
+  const s = String(val || '').trim();
+  if (/^\d{4}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(0, 7);
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
 function normalizeCellValue(val, key) {
   if (val === null || val === undefined) return '';
   if (BOOLEAN_FIELDS.has(key)) {
@@ -200,6 +217,8 @@ function normalizeCellValue(val, key) {
     const num = Number(val);
     return Number.isFinite(num) ? num : 0;
   }
+  if (key === 'date') return toLocalDateStr(val);
+  if (key === 'month') return toLocalMonthStr(val);
   return String(val);
 }
 
@@ -410,6 +429,11 @@ class SheetsDatabase {
     this.lockPromise = Promise.resolve();
     this.pushQueue = Promise.resolve();
     this.pendingPushSnapshot = null;
+    this.inFlightPushCount = 0;
+    this.mutateSeq = 0;
+    this.lastMutateAt = 0;
+    this.lastPullAt = 0;
+    this.pullInFlightPromise = null;
   }
 
   withLock(fn) {
@@ -421,16 +445,83 @@ class SheetsDatabase {
   _scheduleGooglePush(snapshot) {
     if (!loadGoogleConfig().enabled) return;
     this.pendingPushSnapshot = snapshot;
+    this.inFlightPushCount++;
     this.pushQueue = this.pushQueue.then(async () => {
       const toPush = this.pendingPushSnapshot;
       this.pendingPushSnapshot = null;
-      if (!toPush) return;
       try {
-        await pushToGoogleSheets(toPush, SHEET_SCHEMAS);
+        if (toPush) {
+          await pushToGoogleSheets(toPush, SHEET_SCHEMAS);
+        }
       } catch {
         // Local buffer saved; sync status records any transient error
+      } finally {
+        this.inFlightPushCount = Math.max(0, this.inFlightPushCount - 1);
       }
     });
+  }
+
+  _normalizeStateDates(state) {
+    if (!state || typeof state !== 'object') return state;
+    for (const [sheetName, columns] of Object.entries(SHEET_SCHEMAS)) {
+      if (!Array.isArray(state[sheetName])) continue;
+      const hasDate = columns.some((c) => c.key === 'date');
+      const hasMonth = columns.some((c) => c.key === 'month');
+      if (!hasDate && !hasMonth) continue;
+      state[sheetName].forEach((rec) => {
+        if (hasDate && rec.date) rec.date = toLocalDateStr(rec.date);
+        if (hasMonth && rec.month) rec.month = toLocalMonthStr(rec.month);
+        if (hasDate && hasMonth && /^\d{4}-\d{2}-\d{2}$/.test(rec.date || '') && !/^\d{4}-\d{2}$/.test(rec.month || '')) {
+          rec.month = rec.date.slice(0, 7);
+        }
+      });
+    }
+    return state;
+  }
+
+  isPullInFlight() {
+    return Boolean(this.pullInFlightPromise);
+  }
+
+  triggerBackgroundPullIfStale(maxAgeMs = 10000) {
+    if (!loadGoogleConfig().enabled) return false;
+    if (this.pullInFlightPromise) return true;
+    if (this.inFlightPushCount > 0 || this.pendingPushSnapshot) return false;
+    if (Date.now() - this.lastMutateAt < 10000) return false;
+    if (Date.now() - this.lastPullAt < maxAgeMs) return false;
+
+    const startSeq = this.mutateSeq;
+    this.pullInFlightPromise = (async () => {
+      try {
+        const raw = await pullFromGoogleSheets(SHEET_SCHEMAS);
+        if (
+          this.mutateSeq !== startSeq ||
+          this.inFlightPushCount > 0 ||
+          this.pendingPushSnapshot ||
+          Date.now() - this.lastMutateAt < 10000
+        ) {
+          return;
+        }
+        const pulled = this._parseRawSheetsTable(raw);
+        await this.withLock(async () => {
+          if (this.mutateSeq !== startSeq || this.inFlightPushCount > 0 || this.pendingPushSnapshot) {
+            return;
+          }
+          // Preserve existing users if remote sheet happened to return empty Users
+          if ((pulled.Users || []).length === 0 && (this.state?.Users || []).length > 0) {
+            return;
+          }
+          this._saveLocalCache(pulled);
+          this.state = pulled;
+          this.lastPullAt = Date.now();
+        });
+      } catch {
+        // Ignore transient background pull failures
+      } finally {
+        this.pullInFlightPromise = null;
+      }
+    })();
+    return true;
   }
 
   _parseRawSheetsTable(rawSheets) {
@@ -459,6 +550,7 @@ class SheetsDatabase {
       if (sheetName === 'Settings' && rows.length === 0) continue;
       parsed[sheetName] = rows;
     }
+    this._normalizeStateDates(parsed);
     parsed.Monthly_Summary = buildAllMonthlySummaryRows(parsed);
     return parsed;
   }
@@ -482,7 +574,9 @@ class SheetsDatabase {
     }
 
     if (localCached && (localCached.Users || []).length > 0) {
+      this._normalizeStateDates(localCached);
       this.state = localCached;
+      this.triggerBackgroundPullIfStale(0);
       return;
     }
 
@@ -492,12 +586,14 @@ class SheetsDatabase {
         const pulled = this._parseRawSheetsTable(raw);
         this._saveLocalCache(pulled);
         this.state = pulled;
+        this.lastPullAt = Date.now();
         return;
       } catch {
         // Fallback to local cache if Google Sheets unreachable
       }
     }
     if (localCached) {
+      this._normalizeStateDates(localCached);
       this.state = localCached;
       return;
     }
@@ -525,6 +621,8 @@ class SheetsDatabase {
       await this._ensureLoaded();
       const draft = JSON.parse(JSON.stringify(this.state));
       const result = await mutatorFn(draft);
+      this.mutateSeq++;
+      this.lastMutateAt = Date.now();
       this._saveLocalCache(draft);
       this.state = draft;
       return { result, snapshot: JSON.parse(JSON.stringify(draft)) };
@@ -547,6 +645,7 @@ class SheetsDatabase {
       const pulled = this._parseRawSheetsTable(raw);
       this._saveLocalCache(pulled);
       this.state = pulled;
+      this.lastPullAt = Date.now();
       return getGoogleSyncStatus();
     });
   }
@@ -558,6 +657,7 @@ class SheetsDatabase {
 
   getDbMeta() {
     return {
+      pullInFlight: this.isPullInFlight(),
       google: getGoogleSyncStatus()
     };
   }

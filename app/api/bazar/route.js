@@ -5,7 +5,7 @@ import { getCurrentUser, isValidDateStr, isValidMonthStr } from '@/lib/auth';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser('GET /api/bazar');
   if (!user) return NextResponse.json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' }, { status: 401 });
 
   const state = await sheetsDb.readState();
@@ -30,7 +30,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser('POST /api/bazar');
   if (!user) return NextResponse.json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' }, { status: 401 });
 
   try {
