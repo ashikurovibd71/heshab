@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { apiFetch } from '@/lib/apiClient';
+import { apiFetch, setRuntimeToken, clearRuntimeToken } from '@/lib/apiClient';
 import AuthView from './AuthView';
 import { usePwaInstall, PwaInstallModal } from './PwaManager';
 import {
@@ -89,9 +89,11 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
         if (meRes.ok) {
           const meData = await meRes.json();
           if (meData?.user) {
+            if (meData.token) setRuntimeToken(meData.token);
             if (retryCount < 1) loadAllData(retryCount + 1);
             return;
           }
+          clearRuntimeToken();
           setUser(null);
           showToast('অ্যাকাউন্ট পাওয়া যায়নি, আবার লগইন করুন।', 'error');
         }
@@ -147,6 +149,7 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
 
   async function handleLogout() {
     loadSeqRef.current++;
+    clearRuntimeToken();
     await apiFetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setDashboard(null);

@@ -43,11 +43,27 @@ function getPool() {
     globalThis.__neonPool = new Pool({
       connectionString,
       max: 10,
-      idleTimeoutMillis: 30000,
+      idleTimeoutMillis: 20000,
       connectionTimeoutMillis: 10000
+    });
+    globalThis.__neonPool.on('error', (err) => {
+      console.warn('[NEON_POOL_ERROR]', err?.message || err);
     });
   }
   return globalThis.__neonPool;
+}
+
+async function queryWithRetry(sql, params = []) {
+  const pool = getPool();
+  try {
+    return await pool.query(sql, params);
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (/terminat|reset|timeout|ECONN/i.test(msg)) {
+      return pool.query(sql, params);
+    }
+    throw err;
+  }
 }
 
 async function ensureSchema() {
@@ -471,7 +487,7 @@ const neonDb = {
   async getUserById(id) {
     if (!id) return null;
     await ensureSchema();
-    const res = await getPool().query('SELECT * FROM users WHERE id = $1 LIMIT 1', [id]);
+    const res = await queryWithRetry('SELECT * FROM users WHERE id = $1 LIMIT 1', [id]);
     return mapUserRow(res.rows[0]);
   },
 
@@ -479,7 +495,7 @@ const neonDb = {
     await ensureSchema();
     const raw = String(rawId || '').trim();
     const lower = raw.toLowerCase();
-    const res = await getPool().query(
+    const res = await queryWithRetry(
       `SELECT * FROM users WHERE LOWER(TRIM(username)) = $1 OR ($2 <> '' AND TRIM(phone) = $2) LIMIT 1`,
       [lower, raw]
     );
