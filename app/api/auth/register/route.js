@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { sheetsDb, generateId } from '@/db/sheetsDb';
-import { sanitizeUser, attachSessionCookie } from '@/lib/auth';
+import { sanitizeUser, createSessionToken, attachSessionCookie } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,11 +49,12 @@ export async function POST(request) {
       return newUser;
     });
 
+    const token = createSessionToken(created);
     const res = NextResponse.json(
-      { user: sanitizeUser(created) },
+      { user: sanitizeUser(created), token },
       { status: 201, headers: { 'Cache-Control': 'no-store' } }
     );
-    return attachSessionCookie(res, created);
+    return attachSessionCookie(res, created, token);
   } catch (err) {
     if (err.message === 'DUPLICATE_USERNAME') {
       return NextResponse.json({ error: 'এই ইউজারনেমটি আগেই নেওয়া হয়েছে।' }, { status: 409 });

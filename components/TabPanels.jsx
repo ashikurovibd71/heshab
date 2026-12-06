@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { apiFetch } from '@/lib/apiClient';
 
 function fmtTk(val) {
   const num = Number(val) || 0;
@@ -196,7 +197,7 @@ export function MyHistoryTab({ selectedMonth, refreshKey, onOpenBazarModal, onOp
     async function load() {
       setLoading(true);
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/my-history?month=${encodeURIComponent(monthFilter)}&scope=${encodeURIComponent(scope)}&type=${encodeURIComponent(typeFilter)}`
         );
         if (res.ok && active) {
@@ -456,7 +457,7 @@ export function BazarTab({
     }
     setAdding(true);
     try {
-      const res = await fetch('/api/shopping-list', {
+      const res = await apiFetch('/api/shopping-list', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ itemName: itemName.trim(), quantity, unit, priority })
@@ -470,19 +471,39 @@ export function BazarTab({
       setQuantity('1');
       showToast('ফর্দে যোগ হয়েছে!', 'success');
       onRefresh();
+    } catch {
+      showToast('ফর্দে যোগ করতে সমস্যা হয়েছে।', 'error');
     } finally {
       setAdding(false);
     }
   }
 
   async function toggleShoppingItem(id) {
-    await fetch(`/api/shopping-list/${id}`, { method: 'PATCH' });
-    onRefresh();
+    try {
+      const res = await apiFetch(`/api/shopping-list/${id}`, { method: 'PATCH' });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        showToast(d.error || 'আপডেট করা যায়নি।', 'error');
+        return;
+      }
+      onRefresh();
+    } catch {
+      showToast('সার্ভার ত্রুটি।', 'error');
+    }
   }
 
   async function deleteShoppingItem(id) {
-    await fetch(`/api/shopping-list/${id}`, { method: 'DELETE' });
-    onRefresh();
+    try {
+      const res = await apiFetch(`/api/shopping-list/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        showToast(d.error || 'মুছে ফেলা যায়নি।', 'error');
+        return;
+      }
+      onRefresh();
+    } catch {
+      showToast('সার্ভার ত্রুটি।', 'error');
+    }
   }
 
   return (

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { sheetsDb } from '@/db/sheetsDb';
-import { sanitizeUser, attachSessionCookie } from '@/lib/auth';
+import { sanitizeUser, createSessionToken, attachSessionCookie } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,11 +38,12 @@ export async function POST(request) {
       return NextResponse.json({ error: 'ভুল ইউজারনেম অথবা পাসওয়ার্ড।' }, { status: 401 });
     }
 
+    const token = createSessionToken(user);
     const res = NextResponse.json(
-      { user: sanitizeUser(user) },
+      { user: sanitizeUser(user), token },
       { headers: { 'Cache-Control': 'no-store' } }
     );
-    return attachSessionCookie(res, user);
+    return attachSessionCookie(res, user, token);
   } catch {
     return NextResponse.json({ error: 'লগইন করতে সমস্যা হয়েছে।' }, { status: 500 });
   }

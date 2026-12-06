@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hostel-khata-v3';
+const CACHE_NAME = 'hostel-khata-v4';
 const PRECACHE_URLS = [
   '/offline.html',
   '/icon-192.png',

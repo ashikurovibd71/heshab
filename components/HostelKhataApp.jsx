@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { apiFetch, getStoredToken, setStoredToken, clearStoredToken } from '@/lib/apiClient';
 import AuthView from './AuthView';
 import { usePwaInstall, PwaInstallModal } from './PwaManager';
 import {
@@ -70,7 +71,6 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
   const loadAllData = useCallback(async () => {
     if (!user) return;
     const seq = ++loadSeqRef.current;
-    const opts = { credentials: 'same-origin', cache: 'no-store' };
     try {
       const [
         memRes,
@@ -80,23 +80,26 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
         depRes,
         billRes
       ] = await Promise.all([
-        fetch('/api/members', opts),
-        fetch(`/api/dashboard?month=${encodeURIComponent(selectedMonth)}`, opts),
-        fetch(`/api/bazar?month=${encodeURIComponent(selectedMonth)}`, opts),
-        fetch('/api/shopping-list', opts),
-        fetch(`/api/deposits?month=${encodeURIComponent(selectedMonth)}`, opts),
-        fetch(`/api/bills?month=${encodeURIComponent(selectedMonth)}`, opts)
+        apiFetch('/api/members'),
+        apiFetch(`/api/dashboard?month=${encodeURIComponent(selectedMonth)}`),
+        apiFetch(`/api/bazar?month=${encodeURIComponent(selectedMonth)}`),
+        apiFetch('/api/shopping-list'),
+        apiFetch(`/api/deposits?month=${encodeURIComponent(selectedMonth)}`),
+        apiFetch(`/api/bills?month=${encodeURIComponent(selectedMonth)}`)
       ]);
 
       if (seq !== loadSeqRef.current) return;
 
       if (dashRes.status === 401) {
-        const meRes = await fetch('/api/auth/me', opts);
+        const meRes = await apiFetch('/api/auth/me');
         if (seq !== loadSeqRef.current) return;
         const meData = meRes.ok ? await meRes.json() : null;
         if (!meData?.user) {
+          clearStoredToken();
           setUser(null);
           showToast('সেশন মেয়াদ শেষ হয়েছে, আবার লগইন করুন।', 'error');
+        } else if (meData.token) {
+          setStoredToken(meData.token);
         }
         return;
       }
@@ -134,13 +137,34 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
 
   useEffect(() => {
     if (user) {
+      if (!getStoredToken()) {
+        apiFetch('/api/auth/me')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => { if (d?.token) setStoredToken(d.token); })
+          .catch(() => {});
+      }
       loadAllData();
+    } else if (getStoredToken()) {
+      apiFetch('/api/auth/me')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.user) {
+            if (d.token) setStoredToken(d.token);
+            setUser(d.user);
+            setHasUsers(Boolean(d.hasUsers));
+            if (d.settings) setSettings(d.settings);
+          } else {
+            clearStoredToken();
+          }
+        })
+        .catch(() => {});
     }
   }, [user, loadAllData]);
 
   async function handleLogout() {
     loadSeqRef.current++;
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+    clearStoredToken();
+    await apiFetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setDashboard(null);
     setHasUsers(true);
@@ -153,7 +177,7 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
       message,
       onConfirm: async () => {
         setConfirmState({ open: false, message: '', onConfirm: null });
-        const res = await fetch(url, { method: 'DELETE' });
+        const res = await apiFetch(url, { method: 'DELETE' });
         if (res.ok) {
           showToast('মুছে ফেলা হয়েছে এবং হিসাব আপডেট হয়েছে।', 'success');
           loadAllData();

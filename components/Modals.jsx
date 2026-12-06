@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { apiFetch } from '@/lib/apiClient';
 import ModalDialog from './ModalDialog';
 
 function todayStr() {
@@ -73,7 +74,7 @@ export function BazarModal({ open, onClose, members, currentUser, shoppingList, 
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch('/api/bazar', {
+      const res = await apiFetch('/api/bazar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -247,7 +248,7 @@ export function DepositModal({ open, onClose, members, currentUser, settings, on
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch('/api/deposits', {
+      const res = await apiFetch('/api/deposits', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ date, memberId, amount: Number(amount), method, note })
@@ -378,7 +379,7 @@ export function BillModal({ open, onClose, members, currentUser, settings, onSav
     setSaving(true);
     try {
       const splitAmong = splitMode === 'custom' ? selectedSplitIds.join(',') : 'all_active';
-      const res = await fetch('/api/bills', {
+      const res = await apiFetch('/api/bills', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -526,7 +527,7 @@ export function MemberModal({ open, onClose, onSaved, showToast }) {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch('/api/members', {
+      const res = await apiFetch('/api/members', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, username, room, phone, role, password })
@@ -622,7 +623,7 @@ export function PasswordModal({ open, onClose, currentUser, showToast }) {
     }
     setSaving(true);
     try {
-      const res = await fetch(`/api/members/${currentUser.id}`, {
+      const res = await apiFetch(`/api/members/${currentUser.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password })

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { apiFetch, setStoredToken } from '@/lib/apiClient';
 
 export default function AuthView({ hasUsers = true, hostelName = 'হোস্টেল টালি খাতা', onAuthSuccess, onSheetConnected, onInstallApp, showToast }) {
   const [mode, setMode] = useState(hasUsers ? 'login' : 'register');
@@ -43,10 +44,8 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
     }
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await apiFetch('/api/auth/login', {
         method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword })
       });
@@ -55,6 +54,7 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
         setError(data.error || 'লগইন ব্যর্থ হয়েছে।');
         return;
       }
+      if (data.token) setStoredToken(data.token);
       showToast(`স্বাগতম, ${data.user.name}!`, 'success');
       onAuthSuccess(data.user);
     } catch {
@@ -74,10 +74,8 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
     }
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/register', {
+      const res = await apiFetch('/api/auth/register', {
         method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: regName.trim(),
@@ -92,6 +90,7 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
         setError(data.error || 'রেজিস্ট্রেশন ব্যর্থ হয়েছে।');
         return;
       }
+      if (data.token) setStoredToken(data.token);
       showToast(`অ্যাকাউন্ট তৈরি হয়েছে, স্বাগতম ${data.user.name}!`, 'success');
       onAuthSuccess(data.user);
     } catch {
@@ -156,7 +155,7 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
                     setConnecting(true);
                     setError('');
                     try {
-                      const res = await fetch('/api/sync', {
+                      const res = await apiFetch('/api/sync', {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
