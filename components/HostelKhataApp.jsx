@@ -1,21 +1,18 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import AuthView from './AuthView';
-import PwaManager from './PwaManager';
+import { usePwaInstall, PwaInstallModal } from './PwaManager';
 import {
   DashboardTab,
   MyHistoryTab,
   BazarTab,
-  MenuTab,
-  FinanceTab,
-  DatabaseTab
+  FinanceTab
 } from './TabPanels';
 import {
   BazarModal,
   DepositModal,
   BillModal,
-  MenuModal,
   MemberModal,
   PasswordModal,
   ConfirmModal
@@ -30,33 +27,31 @@ const TABS = [
   { id: 'dashboard', icon: '🏠', label: 'ড্যাশবোর্ড ও হিসাব', shortLabel: 'হিসাব' },
   { id: 'my-history', icon: '👤', label: 'আমার হিসাব ও হিস্ট্রি', shortLabel: 'আমার' },
   { id: 'bazar', icon: '🛒', label: 'বাজার খাতা ও ফর্দ', shortLabel: 'বাজার' },
-  { id: 'menu', icon: '🍽️', label: 'আজ ও ৭ দিনের খাবার', shortLabel: 'মেনু' },
-  { id: 'finance', icon: '💰', label: 'জমা ও অন্যান্য বিল', shortLabel: 'বিল/জমা' },
-  { id: 'database', icon: '☁️', label: 'সদস্য ও Google Sheet', shortLabel: 'ডাটাবেজ' }
+  { id: 'finance', icon: '💰', label: 'জমা ও অন্যান্য বিল', shortLabel: 'বিল/জমা' }
 ];
 
-export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasUsers, initialSettings }) {
+export default function HostelKhataApp({ initialUser, initialHasUsers, initialSettings }) {
   const [user, setUser] = useState(initialUser);
   const [hasUsers, setHasUsers] = useState(initialHasUsers);
   const [settings, setSettings] = useState(initialSettings);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr());
 
+  const pwa = usePwaInstall();
+
   const [members, setMembers] = useState([]);
   const [dashboard, setDashboard] = useState(null);
   const [bazarList, setBazarList] = useState([]);
   const [shoppingList, setShoppingList] = useState([]);
-  const [menuData, setMenuData] = useState(null);
   const [deposits, setDeposits] = useState([]);
   const [bills, setBills] = useState([]);
-  const [sheetsPreview, setSheetsPreview] = useState({ meta: initialDbMeta, sheets: [] });
   const [refreshKey, setRefreshKey] = useState(0);
+  const loadSeqRef = useRef(0);
 
   // Modals
   const [bazarOpen, setBazarOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
   const [billOpen, setBillOpen] = useState(false);
-  const [menuModalState, setMenuModalState] = useState({ open: false, initialMenu: null });
   const [memberOpen, setMemberOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [confirmState, setConfirmState] = useState({ open: false, message: '', onConfirm: null });
@@ -74,42 +69,48 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
 
   const loadAllData = useCallback(async () => {
     if (!user) return;
+    const seq = ++loadSeqRef.current;
+    const opts = { credentials: 'same-origin', cache: 'no-store' };
     try {
       const [
         memRes,
         dashRes,
         bazRes,
         shopRes,
-        menuRes,
         depRes,
-        billRes,
-        sheetsRes
+        billRes
       ] = await Promise.all([
-        fetch('/api/members'),
-        fetch(`/api/dashboard?month=${encodeURIComponent(selectedMonth)}`),
-        fetch(`/api/bazar?month=${encodeURIComponent(selectedMonth)}`),
-        fetch('/api/shopping-list'),
-        fetch('/api/menu'),
-        fetch(`/api/deposits?month=${encodeURIComponent(selectedMonth)}`),
-        fetch(`/api/bills?month=${encodeURIComponent(selectedMonth)}`),
-        fetch('/api/sheets/preview')
+        fetch('/api/members', opts),
+        fetch(`/api/dashboard?month=${encodeURIComponent(selectedMonth)}`, opts),
+        fetch(`/api/bazar?month=${encodeURIComponent(selectedMonth)}`, opts),
+        fetch('/api/shopping-list', opts),
+        fetch(`/api/deposits?month=${encodeURIComponent(selectedMonth)}`, opts),
+        fetch(`/api/bills?month=${encodeURIComponent(selectedMonth)}`, opts)
       ]);
 
+      if (seq !== loadSeqRef.current) return;
+
       if (dashRes.status === 401) {
-        setUser(null);
+        const meRes = await fetch('/api/auth/me', opts);
+        if (seq !== loadSeqRef.current) return;
+        const meData = meRes.ok ? await meRes.json() : null;
+        if (!meData?.user) {
+          setUser(null);
+          showToast('সেশন মেয়াদ শেষ হয়েছে, আবার লগইন করুন।', 'error');
+        }
         return;
       }
 
-      const [memD, dashD, bazD, shopD, menuD, depD, billD, sheetsD] = await Promise.all([
+      const [memD, dashD, bazD, shopD, depD, billD] = await Promise.all([
         memRes.json(),
         dashRes.json(),
         bazRes.json(),
         shopRes.json(),
-        menuRes.json(),
         depRes.json(),
-        billRes.json(),
-        sheetsRes.json()
+        billRes.json()
       ]);
+
+      if (seq !== loadSeqRef.current) return;
 
       if (memRes.ok) {
         setMembers(memD.members || []);
@@ -121,13 +122,13 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
       }
       if (bazRes.ok) setBazarList(bazD.bazar || []);
       if (shopRes.ok) setShoppingList(shopD.items || []);
-      if (menuRes.ok) setMenuData(menuD);
       if (depRes.ok) setDeposits(depD.deposits || []);
       if (billRes.ok) setBills(billD.bills || []);
-      if (sheetsRes.ok) setSheetsPreview(sheetsD);
       setRefreshKey((k) => k + 1);
     } catch {
-      showToast('ডাটা লোড করতে সমস্যা হয়েছে।', 'error');
+      if (seq === loadSeqRef.current) {
+        showToast('ডাটা লোড করতে সমস্যা হয়েছে।', 'error');
+      }
     }
   }, [user, selectedMonth, showToast]);
 
@@ -138,26 +139,12 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
   }, [user, loadAllData]);
 
   async function handleLogout() {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    loadSeqRef.current++;
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
     setUser(null);
     setDashboard(null);
     setHasUsers(true);
     showToast('সফলভাবে লগআউট হয়েছে।');
-  }
-
-  async function handleQuickPull() {
-    const res = await fetch('/api/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ direction: 'pull' })
-    });
-    const d = await res.json();
-    if (res.ok) {
-      showToast('Google Sheet থেকে সর্বশেষ ডাটা আনা হয়েছে!', 'success');
-      loadAllData();
-    } else {
-      showToast(d.error || 'সিঙ্ক করা যায়নি।', 'error');
-    }
   }
 
   function askDelete(message, url) {
@@ -168,7 +155,7 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
         setConfirmState({ open: false, message: '', onConfirm: null });
         const res = await fetch(url, { method: 'DELETE' });
         if (res.ok) {
-          showToast('মুছে ফেলা হয়েছে এবং Google Sheet আপডেট হয়েছে।', 'success');
+          showToast('মুছে ফেলা হয়েছে এবং হিসাব আপডেট হয়েছে।', 'success');
           loadAllData();
         } else {
           const d = await res.json();
@@ -179,11 +166,9 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
   }
 
   const hostelTitle = settings?.hostelName || 'হোস্টেল টালি খাতা';
-  const googleConnected = Boolean(sheetsPreview?.meta?.google?.enabled);
 
   return (
     <>
-      <PwaManager />
       <div className="toast-container" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.type}`}>
@@ -197,7 +182,7 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
           hasUsers={hasUsers}
           hostelName={hostelTitle}
           onAuthSuccess={(u) => { setUser(u); setHasUsers(true); }}
-          onSheetConnected={(nowHasUsers) => setHasUsers(Boolean(nowHasUsers))}
+          onInstallApp={!pwa.isStandalone ? pwa.triggerInstall : null}
           showToast={showToast}
         />
       ) : (
@@ -208,9 +193,6 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
                 <span className="brand-icon" aria-hidden="true">📒</span>
                 <div>
                   <strong className="brand-name">{hostelTitle}</strong>
-                  <span className="excel-pill">
-                    {googleConnected ? '🟢 Google Sheet লাইভ' : '⚠ Google Sheet কানেক্ট করুন'}
-                  </span>
                 </div>
               </div>
 
@@ -231,13 +213,9 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
                   />
                 </div>
 
-                {googleConnected ? (
-                  <button type="button" className="btn btn-emerald btn-sm" onClick={handleQuickPull}>
-                    ↻ Google Sheet সিঙ্ক
-                  </button>
-                ) : (
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('database')}>
-                    ☁ Sheet সেটআপ
+                {!pwa.isStandalone && (
+                  <button type="button" className="btn btn-emerald btn-sm" onClick={pwa.triggerInstall}>
+                    📲 অ্যাপ ডাউনলোড
                   </button>
                 )}
 
@@ -284,13 +262,6 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
               <button type="button" className="btn btn-secondary" onClick={() => setBillOpen(true)}>
                 🧾 বিল/ভাড়া যোগ করুন
               </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setMenuModalState({ open: true, initialMenu: dashboard?.todayMenu || null })}
-              >
-                🍽 আজকের মেনু
-              </button>
             </section>
 
             {activeTab === 'dashboard' && (
@@ -298,8 +269,8 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
                 <DashboardTab
                   dashboard={dashboard}
                   currentUser={user}
-                  onOpenMenuModal={(m) => setMenuModalState({ open: true, initialMenu: m })}
                   onGotoTab={(tabId) => setActiveTab(tabId)}
+                  onOpenMemberModal={() => setMemberOpen(true)}
                 />
               </section>
             )}
@@ -312,6 +283,7 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
                   onOpenBazarModal={() => setBazarOpen(true)}
                   onOpenDepositModal={() => setDepositOpen(true)}
                   onOpenBillModal={() => setBillOpen(true)}
+                  onOpenPasswordModal={() => setPasswordOpen(true)}
                 />
               </section>
             )}
@@ -331,15 +303,6 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
               </section>
             )}
 
-            {activeTab === 'menu' && (
-              <section role="tabpanel" aria-labelledby="nav-menu" tabIndex={0}>
-                <MenuTab
-                  menuData={menuData}
-                  onOpenMenuModal={(m) => setMenuModalState({ open: true, initialMenu: m })}
-                />
-              </section>
-            )}
-
             {activeTab === 'finance' && (
               <section role="tabpanel" aria-labelledby="nav-finance" tabIndex={0}>
                 <FinanceTab
@@ -354,20 +317,6 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
               </section>
             )}
 
-            {activeTab === 'database' && (
-              <section role="tabpanel" aria-labelledby="nav-database" tabIndex={0}>
-                <DatabaseTab
-                  members={members}
-                  currentUser={user}
-                  settings={settings}
-                  sheetsPreview={sheetsPreview}
-                  onOpenMemberModal={() => setMemberOpen(true)}
-                  onOpenPasswordModal={() => setPasswordOpen(true)}
-                  onRefresh={loadAllData}
-                  showToast={showToast}
-                />
-              </section>
-            )}
           </main>
 
           {/* Modals */}
@@ -399,13 +348,6 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
             onSaved={loadAllData}
             showToast={showToast}
           />
-          <MenuModal
-            open={menuModalState.open}
-            onClose={() => setMenuModalState({ open: false, initialMenu: null })}
-            initialMenu={menuModalState.initialMenu}
-            onSaved={loadAllData}
-            showToast={showToast}
-          />
           <MemberModal
             open={memberOpen}
             onClose={() => setMemberOpen(false)}
@@ -426,6 +368,11 @@ export default function HostelKhataApp({ initialUser, initialDbMeta, initialHasU
           />
         </div>
       )}
+      <PwaInstallModal
+        open={pwa.modalOpen}
+        onClose={() => pwa.setModalOpen(false)}
+        isIos={pwa.isIos}
+      />
     </>
   );
 }

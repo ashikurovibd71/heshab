@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { sheetsDb, computeMonthSummary, getSettingsObj, formatLocalDate, getBengaliDayName } from '@/db/sheetsDb';
+import { sheetsDb, computeMonthSummary, getSettingsObj, formatLocalDate } from '@/db/sheetsDb';
 import { getCurrentUser, isValidMonthStr } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -25,33 +25,6 @@ export async function GET(request) {
   }
   const availableMonths = Array.from(monthSet).sort().reverse();
 
-  const menuByDate = new Map((state.Menu || []).map((m) => [m.date, m]));
-  const todayMenu = menuByDate.get(today) || {
-    date: today,
-    dayName: getBengaliDayName(today),
-    breakfastMenu: 'এখনো নির্ধারিত হয়নি',
-    lunchMenu: 'এখনো নির্ধারিত হয়নি',
-    dinnerMenu: 'এখনো নির্ধারিত হয়নি',
-    status: 'planned',
-    notes: ''
-  };
-
-  const past7Days = [];
-  for (let i = -6; i <= 0; i++) {
-    const dt = formatLocalDate(i);
-    past7Days.push(
-      menuByDate.get(dt) || {
-        date: dt,
-        dayName: getBengaliDayName(dt),
-        breakfastMenu: '—',
-        lunchMenu: '—',
-        dinnerMenu: '—',
-        status: 'unrecorded',
-        notes: ''
-      }
-    );
-  }
-
   const recentBazar = [...(state.Bazar || [])]
     .filter((b) => b.month === month)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
@@ -62,8 +35,6 @@ export async function GET(request) {
     month,
     availableMonths,
     summary,
-    todayMenu,
-    past7Days,
     recentBazar,
     settings: getSettingsObj(state),
     neededShoppingCount: (state.Shopping_List || []).filter((s) => s.status === 'needed').length,

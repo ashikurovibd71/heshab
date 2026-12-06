@@ -67,18 +67,6 @@ const SHEET_SCHEMAS = {
     { header: 'unit', key: 'unit' },
     { header: 'price', key: 'price' }
   ],
-  Menu: [
-    { header: 'id', key: 'id' },
-    { header: 'date', key: 'date' },
-    { header: 'dayName', key: 'dayName' },
-    { header: 'breakfastMenu', key: 'breakfastMenu' },
-    { header: 'lunchMenu', key: 'lunchMenu' },
-    { header: 'dinnerMenu', key: 'dinnerMenu' },
-    { header: 'status', key: 'status' },
-    { header: 'notes', key: 'notes' },
-    { header: 'updatedByName', key: 'updatedByName' },
-    { header: 'updatedAt', key: 'updatedAt' }
-  ],
   Deposits: [
     { header: 'id', key: 'id' },
     { header: 'date', key: 'date' },
@@ -380,7 +368,6 @@ function createEmptyState() {
     Users: [],
     Bazar: [],
     Bazar_Items: [],
-    Menu: [],
     Deposits: [],
     Bills: [],
     Shopping_List: [],
@@ -399,12 +386,29 @@ class SheetsDatabase {
   constructor() {
     this.state = null;
     this.lockPromise = Promise.resolve();
+    this.pushQueue = Promise.resolve();
+    this.pendingPushSnapshot = null;
   }
 
   withLock(fn) {
     const run = this.lockPromise.then(() => fn());
     this.lockPromise = run.catch(() => {});
     return run;
+  }
+
+  _scheduleGooglePush(snapshot) {
+    if (!loadGoogleConfig().enabled) return;
+    this.pendingPushSnapshot = snapshot;
+    this.pushQueue = this.pushQueue.then(async () => {
+      const toPush = this.pendingPushSnapshot;
+      this.pendingPushSnapshot = null;
+      if (!toPush) return;
+      try {
+        await pushToGoogleSheets(toPush, SHEET_SCHEMAS);
+      } catch {
+        // Local buffer saved; sync status records any transient error
+      }
+    });
   }
 
   _parseRawSheetsTable(rawSheets) {
@@ -455,18 +459,15 @@ class SheetsDatabase {
       }
     }
 
+    if (localCached && (localCached.Users || []).length > 0) {
+      this.state = localCached;
+      return;
+    }
+
     if (loadGoogleConfig().enabled) {
       try {
         const raw = await pullFromGoogleSheets(SHEET_SCHEMAS);
         const pulled = this._parseRawSheetsTable(raw);
-        // Never wipe non-empty local data if the remote Google Sheet is still empty
-        const pulledHasData = (pulled.Users || []).length > 0 || (pulled.Bazar || []).length > 0;
-        const localHasData = localCached && ((localCached.Users || []).length > 0 || (localCached.Bazar || []).length > 0);
-        if (!pulledHasData && localHasData) {
-          this.state = localCached;
-          await pushToGoogleSheets(localCached, SHEET_SCHEMAS).catch(() => {});
-          return;
-        }
         this._saveLocalCache(pulled);
         this.state = pulled;
         return;
@@ -483,10 +484,14 @@ class SheetsDatabase {
   }
 
   async ensureReady() {
+    if (this.state) return;
     return this.withLock(() => this._ensureLoaded());
   }
 
   async readState() {
+    if (this.state) {
+      return JSON.parse(JSON.stringify(this.state));
+    }
     return this.withLock(async () => {
       await this._ensureLoaded();
       return JSON.parse(JSON.stringify(this.state));
@@ -494,21 +499,16 @@ class SheetsDatabase {
   }
 
   async mutate(mutatorFn) {
-    return this.withLock(async () => {
+    const snapshot = await this.withLock(async () => {
       await this._ensureLoaded();
       const draft = JSON.parse(JSON.stringify(this.state));
       const result = await mutatorFn(draft);
       this._saveLocalCache(draft);
       this.state = draft;
-      if (loadGoogleConfig().enabled) {
-        try {
-          await pushToGoogleSheets(draft, SHEET_SCHEMAS);
-        } catch {
-          // Local buffer saved; error recorded in sync status
-        }
-      }
-      return result;
+      return { result, snapshot: JSON.parse(JSON.stringify(draft)) };
     });
+    this._scheduleGooglePush(snapshot.snapshot);
+    return snapshot.result;
   }
 
   async syncPushNow() {

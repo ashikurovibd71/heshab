@@ -90,7 +90,7 @@ export function BazarModal({ open, onClose, members, currentUser, shoppingList, 
         showToast(data.error || 'সেভ করা যায়নি।', 'error');
         return;
       }
-      showToast('বাজারের হিসাব Google Sheet ডাটাবেজে সেভ হয়েছে!', 'success');
+      showToast('বাজারের হিসাব সেভ হয়েছে!', 'success');
       onClose();
       onSaved();
     } catch {
@@ -257,7 +257,7 @@ export function DepositModal({ open, onClose, members, currentUser, settings, on
         showToast(data.error || 'জমা সেভ করা যায়নি।', 'error');
         return;
       }
-      showToast('টাকা জমা Google Sheet ডাটাবেজে সেভ হয়েছে!', 'success');
+      showToast('টাকা জমা সেভ হয়েছে!', 'success');
       onClose();
       onSaved();
     } catch {
@@ -396,7 +396,7 @@ export function BillModal({ open, onClose, members, currentUser, settings, onSav
         showToast(data.error || 'বিল সেভ করা যায়নি।', 'error');
         return;
       }
-      showToast('বিলের হিসাব Google Sheet ডাটাবেজে সেভ হয়েছে!', 'success');
+      showToast('বিলের হিসাব সেভ হয়েছে!', 'success');
       onClose();
       onSaved();
     } catch {
@@ -502,117 +502,6 @@ export function BillModal({ open, onClose, members, currentUser, settings, onSav
   );
 }
 
-export function MenuModal({ open, onClose, initialMenu, onSaved, showToast }) {
-  const [date, setDate] = useState(todayStr());
-  const [breakfastMenu, setBreakfastMenu] = useState('');
-  const [lunchMenu, setLunchMenu] = useState('');
-  const [dinnerMenu, setDinnerMenu] = useState('');
-  const [status, setStatus] = useState('planned');
-  const [notes, setNotes] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setDate(initialMenu?.date || todayStr());
-      setBreakfastMenu(initialMenu?.breakfastMenu || '');
-      setLunchMenu(initialMenu?.lunchMenu || '');
-      setDinnerMenu(initialMenu?.dinnerMenu || '');
-      setStatus(initialMenu?.status === 'served' ? 'served' : 'planned');
-      setNotes(initialMenu?.notes || '');
-    }
-  }, [open, initialMenu]);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await fetch('/api/menu', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date, breakfastMenu, lunchMenu, dinnerMenu, status, notes })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || 'মেনু সেভ করা যায়নি।', 'error');
-        return;
-      }
-      showToast('খাবারের মেনু সেভ হয়েছে!', 'success');
-      onClose();
-      onSaved();
-    } catch {
-      showToast('সার্ভার ত্রুটি।', 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <ModalDialog open={open} onClose={onClose} titleId="menu-modal-title">
-      <form className="dialog-form" onSubmit={handleSubmit} noValidate>
-        <div className="dialog-header">
-          <h1 id="menu-modal-title">খাবারের মেনু সেট/এডিট করুন</h1>
-          <button type="button" className="btn-close-dialog" onClick={onClose} aria-label="বন্ধ করুন">✕</button>
-        </div>
-        <div className="dialog-body">
-          <div className="form-row-2">
-            <div className="field">
-              <label htmlFor="menu-date">তারিখ <span aria-hidden="true">*</span></label>
-              <input type="date" id="menu-date" value={date} onChange={(e) => setDate(e.target.value)} required autoFocus />
-            </div>
-            <div className="field">
-              <label htmlFor="menu-status">অবস্থা</label>
-              <select id="menu-status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="planned">পরিকল্পিত (Planned)</option>
-                <option value="served">খাওয়া হয়েছে (Served)</option>
-              </select>
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="menu-breakfast">সকালের খাবার (Breakfast)</label>
-            <input
-              type="text"
-              id="menu-breakfast"
-              placeholder="যেমন: পরোটা, ডাল ও ডিম ভাজি"
-              value={breakfastMenu}
-              onChange={(e) => setBreakfastMenu(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="menu-lunch">দুপুরের খাবার (Lunch)</label>
-            <input
-              type="text"
-              id="menu-lunch"
-              placeholder="যেমন: ভাত, রুই মাছ ও শাক"
-              value={lunchMenu}
-              onChange={(e) => setLunchMenu(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="menu-dinner">রাতের খাবার (Dinner)</label>
-            <input
-              type="text"
-              id="menu-dinner"
-              placeholder="যেমন: ভাত, মুরগির ঝোল ও ডাল"
-              value={dinnerMenu}
-              onChange={(e) => setDinnerMenu(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="menu-notes">নোট</label>
-            <input type="text" id="menu-notes" placeholder="ঐচ্ছিক নোট" value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </div>
-        </div>
-        <div className="dialog-footer">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>বাতিল</button>
-          <button type="submit" className="btn btn-primary" disabled={saving}>
-            {saving ? 'সেভ হচ্ছে...' : 'মেনু সেভ করুন'}
-          </button>
-        </div>
-      </form>
-    </ModalDialog>
-  );
-}
-
 export function MemberModal({ open, onClose, onSaved, showToast }) {
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -647,7 +536,7 @@ export function MemberModal({ open, onClose, onSaved, showToast }) {
         showToast(data.error || 'সদস্য যোগ করা যায়নি।', 'error');
         return;
       }
-      showToast('নতুন সদস্য Google Sheet ডাটাবেজে যোগ হয়েছে!', 'success');
+      showToast('নতুন সদস্য যোগ হয়েছে!', 'success');
       onClose();
       onSaved();
     } catch {

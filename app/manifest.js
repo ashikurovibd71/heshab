@@ -2,7 +2,7 @@ export default function manifest() {
   return {
     name: 'হোস্টেল টালি খাতা',
     short_name: 'টালি খাতা',
-    description: 'হোস্টেলের বাজার, ব্যক্তিগত হিসাব ও হিস্ট্রি, ৭ দিনের মেনু এবং Google Sheets ডাটাবেজ অ্যাপ।',
+    description: 'হোস্টেলের বাজার, ব্যক্তিগত হিসাব ও হিস্ট্রি এবং Google Sheets ডাটাবেজ অ্যাপ।',
     start_url: '/',
     display: 'standalone',
     orientation: 'portrait',

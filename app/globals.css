@@ -1105,6 +1105,14 @@ dialog::backdrop {
   font-size: 0.85rem;
 }
 
+.install-steps ol {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 /* ==================== MOBILE PHONE ADAPTATION (< 768px) ==================== */
 @media (max-width: 767px) {
   .topbar-inner {
@@ -1146,7 +1154,7 @@ dialog::backdrop {
 
   .tablist-scroll {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     overflow: visible;
     gap: 0.15rem;
   }

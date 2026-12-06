@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 
-export default function AuthView({ hasUsers = true, hostelName = 'হোস্টেল টালি খাতা', onAuthSuccess, onSheetConnected, showToast }) {
+export default function AuthView({ hasUsers = true, hostelName = 'হোস্টেল টালি খাতা', onAuthSuccess, onSheetConnected, onInstallApp, showToast }) {
   const [mode, setMode] = useState(hasUsers ? 'login' : 'register');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -24,9 +24,13 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
 
   const loginUserRef = useRef(null);
   const regNameRef = useRef(null);
+  const prevHasUsersRef = useRef(hasUsers);
 
   useEffect(() => {
-    setMode(hasUsers ? 'login' : 'register');
+    if (!prevHasUsersRef.current && hasUsers) {
+      setMode('login');
+    }
+    prevHasUsersRef.current = hasUsers;
   }, [hasUsers]);
 
   async function handleLogin(e) {
@@ -41,6 +45,8 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword })
       });
@@ -70,6 +76,8 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: regName.trim(),
@@ -100,7 +108,7 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
           <div className="brand-badge" aria-hidden="true">📒</div>
           <div>
             <h1>{hostelName}</h1>
-            <p className="subtitle">বাজার, ব্যক্তিগত হিস্ট্রি, ৭ দিনের মেনু ও Google Sheets ডাটাবেজ</p>
+            <p className="subtitle">বাজার, ব্যক্তিগত হিস্ট্রি ও হোস্টেল হিসাব-নিকাশ</p>
           </div>
         </div>
 
@@ -209,9 +217,9 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
         )}
 
         {mode === 'login' ? (
-          <form method="POST" action="/api/auth/login" aria-labelledby="tab-btn-login" onSubmit={handleLogin} noValidate>
+          <form aria-labelledby="tab-btn-login" onSubmit={handleLogin} noValidate>
             <div className="field">
-              <label htmlFor="login-username">ইউজারনেম <span aria-hidden="true">*</span></label>
+              <label htmlFor="login-username">ইউজারনেম অথবা মোবাইল নম্বর <span aria-hidden="true">*</span></label>
               <input
                 ref={loginUserRef}
                 type="text"
@@ -222,7 +230,7 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
                 spellCheck={false}
                 enterKeyHint="next"
                 required
-                placeholder="আপনার ইউজারনেম লিখুন"
+                placeholder="ইউজারনেম বা মোবাইল লিখুন"
                 value={loginUsername}
                 onChange={(e) => { setLoginUsername(e.target.value); if (error) setError(''); }}
               />
@@ -259,7 +267,7 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
             </button>
           </form>
         ) : (
-          <form method="POST" action="/api/auth/register" aria-labelledby="tab-btn-register" onSubmit={handleRegister} noValidate>
+          <form aria-labelledby="tab-btn-register" onSubmit={handleRegister} noValidate>
             <div className="field">
               <label htmlFor="reg-name">আপনার পুরো নাম <span aria-hidden="true">*</span></label>
               <input
@@ -351,8 +359,15 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
         )}
 
         <p className="auth-foot">
-          সব তথ্য সরাসরি আপনার <strong>Google Sheets</strong> ডাটাবেজে সেভ হয়।
+          আপনার হোস্টেলের সব হিসাব নিরাপদে ক্লাউড ডাটাবেজে সংরক্ষিত থাকে।
         </p>
+        {onInstallApp && (
+          <div style={{ marginTop: '0.85rem' }}>
+            <button type="button" className="btn btn-emerald btn-full" onClick={onInstallApp}>
+              📲 ফোনে অ্যাপ হিসেবে ডাউনলোড / ইনস্টল করুন
+            </button>
+          </div>
+        )}
       </div>
     </main>
   );
