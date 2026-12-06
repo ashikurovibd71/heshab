@@ -12,6 +12,7 @@ export function DashboardTab({ dashboard, currentUser, onGotoTab, onOpenMemberMo
   if (!dashboard) return <p className="hint">লোড হচ্ছে...</p>;
   const { summary, recentBazar } = dashboard;
   const myRow = summary.members.find((m) => m.memberId === currentUser?.id);
+  const settlements = summary.settlements || [];
 
   return (
     <div>
@@ -28,14 +29,14 @@ export function DashboardTab({ dashboard, currentUser, onGotoTab, onOpenMemberMo
           </div>
           <div className="today-menu-grid">
             <div className="meal-slot-box">
-              <div className="meal-slot-label">আমার মোট খরচের ভাগ</div>
-              <div className="meal-slot-text">{fmtTk(myRow.totalExpense)}</div>
-              <div className="hint">বাজার {fmtTk(myRow.bazarShare)} + বিল {fmtTk(myRow.billShare)}</div>
+              <div className="meal-slot-label">আমি মোট খরচ করেছি</div>
+              <div className="meal-slot-text">{fmtTk(myRow.totalPaid)}</div>
+              <div className="hint">বাজার {fmtTk(myRow.selfPaidBazar)} + বিল {fmtTk(myRow.selfPaidBills)}</div>
             </div>
             <div className="meal-slot-box">
-              <div className="meal-slot-label">আমার জমা + নিজ পকেট খরচ</div>
-              <div className="meal-slot-text">{fmtTk(myRow.totalPaid)}</div>
-              <div className="hint">জমা {fmtTk(myRow.cashDeposited)} + নিজ {fmtTk(myRow.selfPaid)}</div>
+              <div className="meal-slot-label">আমার সমান ভাগ</div>
+              <div className="meal-slot-text">{fmtTk(myRow.totalExpense)}</div>
+              <div className="hint">মোট খরচ {summary.activeMemberCount} ভাগে ভাগ</div>
             </div>
             <div className="meal-slot-box">
               <div className="meal-slot-label">আমার নিট হিসাব</div>
@@ -56,43 +57,59 @@ export function DashboardTab({ dashboard, currentUser, onGotoTab, onOpenMemberMo
       {/* KPI Cards */}
       <div className="kpi-grid">
         <div className="kpi-card kpi-primary">
-          <div className="kpi-label">মোট বাজার খরচ</div>
-          <div className="kpi-value">{fmtTk(summary.totalBazar)}</div>
-          <div className="kpi-sub">ফান্ড: {fmtTk(summary.fundBazar)} | নিজ পকেট: {fmtTk(summary.personalBazar)}</div>
+          <div className="kpi-label">মোট সম্মিলিত খরচ</div>
+          <div className="kpi-value">{fmtTk(summary.totalExpense)}</div>
+          <div className="kpi-sub">বাজার {fmtTk(summary.totalBazar)} + বিল {fmtTk(summary.totalBills)}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">জনপ্রতি বাজার ভাগ</div>
-          <div className="kpi-value">{fmtTk(summary.perPersonBazar)}</div>
+          <div className="kpi-label">জনপ্রতি সমান ভাগ</div>
+          <div className="kpi-value">{fmtTk(summary.perPersonExpense)}</div>
           <div className="kpi-sub">সক্রিয় সদস্য: {summary.activeMemberCount} জন</div>
         </div>
-        <div className="kpi-card kpi-amber">
-          <div className="kpi-label">অন্যান্য বিল ও ভাড়া</div>
-          <div className="kpi-value">{fmtTk(summary.totalBills)}</div>
-          <div className="kpi-sub">ভাড়া, গ্যাস, বিদ্যুৎ, বুয়া ইত্যাদি</div>
-        </div>
         <div className="kpi-card">
-          <div className="kpi-label">এই মাসে মোট খরচ</div>
-          <div className="kpi-value">{fmtTk(summary.totalExpense)}</div>
-          <div className="kpi-sub">বাজার + অন্যান্য বিল</div>
+          <div className="kpi-label">মোট বাজার খরচ</div>
+          <div className="kpi-value">{fmtTk(summary.totalBazar)}</div>
+          <div className="kpi-sub">জনপ্রতি {fmtTk(summary.perPersonBazar)}</div>
         </div>
-        <div className="kpi-card kpi-emerald">
-          <div className="kpi-label">মোট জমা (Cash In)</div>
-          <div className="kpi-value">{fmtTk(summary.totalDeposits)}</div>
-          <div className="kpi-sub">সদস্যদের নগদ/বিকাশ জমা</div>
-        </div>
-        <div className={`kpi-card ${summary.cashInFund >= 0 ? 'kpi-emerald' : 'kpi-red'}`}>
-          <div className="kpi-label">হোস্টেল ফান্ডে হাতে আছে</div>
-          <div className="kpi-value">{fmtTk(summary.cashInFund)}</div>
-          <div className="kpi-sub">{summary.cashInFund >= 0 ? 'ম্যানেজারের কাছে ক্যাশ' : 'ফান্ড ঘাটতি'}</div>
+        <div className="kpi-card kpi-amber">
+          <div className="kpi-label">অন্যান্য শেয়ার্ড বিল</div>
+          <div className="kpi-value">{fmtTk(summary.totalBills)}</div>
+          <div className="kpi-sub">ভাড়া, গ্যাস, বিদ্যুৎ, ওয়াইফাই ইত্যাদি</div>
         </div>
       </div>
 
-      {/* Per-member Settlement Table */}
-        <article className="card">
+      {/* Direct Settlement Card */}
+      <article className="card">
         <div className="card-header">
           <div>
-            <h2 id="settlement-table-title">সদস্যদের মাসিক হিসাব-নিকাশ (কে কত পাবে / দিবে)</h2>
-            <p className="card-sub">বাজার ভাগ + শেয়ার্ড বিল − (ক্যাশ জমা + নিজ পকেটে বাজার/বিল) = নিট ব্যালেন্স</p>
+            <h2>কে কাকে কত দিবে (সমন্বিত হিসাব)</h2>
+            <p className="card-sub">সবাই মিলে যত খরচ করেছে তা ভাগ করে আগের পাওনা-দেনা কাটাকাটির পর চূড়ান্ত হিসাব</p>
+          </div>
+        </div>
+        {settlements.length === 0 ? (
+          <p className="hint">সবার হিসাব সমান ৳0 — কারো কোনো টাকা লেনদেন বাকি নেই।</p>
+        ) : (
+          <div className="recent-list">
+            {settlements.map((tr, idx) => (
+              <div className="recent-item" key={`${tr.fromId}_${tr.toId}_${idx}`}>
+                <div>
+                  <strong>{tr.fromName}</strong> → <strong>{tr.toName}</strong>-কে দিবে
+                </div>
+                <div>
+                  <span className="badge badge-red">{fmtTk(tr.amount)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </article>
+
+      {/* Per-member Settlement Table */}
+      <article className="card">
+        <div className="card-header">
+          <div>
+            <h2 id="settlement-table-title">সদস্যদের মাসিক হিসাব-নিকাশ</h2>
+            <p className="card-sub">নিজের খরচ − সমান ভাগ = নিট হিসাব (বেশি খরচ করলে পাবেন, কম করলে দিবেন)</p>
           </div>
           {currentUser?.role === 'manager' && (
             <button type="button" className="btn btn-outline btn-sm" onClick={onOpenMemberModal}>
@@ -106,28 +123,21 @@ export function DashboardTab({ dashboard, currentUser, onGotoTab, onOpenMemberMo
               <tr>
                 <th>সদস্য</th>
                 <th>রুম</th>
-                <th>বাজার ভাগ</th>
-                <th>শেয়ার্ড বিল</th>
-                <th>মোট খরচ</th>
-                <th>জমা + নিজ খরচ</th>
+                <th>নিজে খরচ করেছে</th>
+                <th>সমান ভাগ</th>
                 <th>নিট হিসাব</th>
               </tr>
             </thead>
             <tbody>
               {summary.members.length === 0 ? (
-                <tr><td colSpan={7}>কোনো সদস্যের তথ্য নেই।</td></tr>
+                <tr><td colSpan={5}>কোনো সদস্যের তথ্য নেই।</td></tr>
               ) : (
                 summary.members.map((m) => (
                   <tr key={m.memberId}>
                     <th>{m.name}</th>
                     <td data-label="রুম">{m.room}</td>
-                    <td data-label="বাজার ভাগ">{fmtTk(m.bazarShare)}</td>
-                    <td data-label="শেয়ার্ড বিল">{fmtTk(m.billShare)}</td>
-                    <td data-label="মোট খরচ">{fmtTk(m.totalExpense)}</td>
-                    <td data-label="জমা + নিজ খরচ">
-                      {fmtTk(m.totalPaid)}
-                      {m.selfPaid > 0 && <span className="hint"> (জমা {fmtTk(m.cashDeposited)} + নিজ {fmtTk(m.selfPaid)})</span>}
-                    </td>
+                    <td data-label="নিজে খরচ করেছে">{fmtTk(m.totalPaid)}</td>
+                    <td data-label="সমান ভাগ">{fmtTk(m.totalExpense)}</td>
                     <td data-label="নিট হিসাব">
                       {m.netBalance > 0.01 ? (
                         <span className="badge badge-green">পাবে {fmtTk(m.netBalance)}</span>
@@ -149,16 +159,16 @@ export function DashboardTab({ dashboard, currentUser, onGotoTab, onOpenMemberMo
       <article className="card">
         <div className="card-header">
           <div>
-            <h2>সাম্প্রতিক বাজার</h2>
-            <p className="card-sub">শেষ ৫টি বাজারের হিসাব</p>
+            <h2>সাম্প্রতিক খরচ ও বাজার</h2>
+            <p className="card-sub">শেষ ৫টি খরচের তালিকা</p>
           </div>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => onGotoTab('bazar')}>
-            বাজার খাতায় যান →
+            সব খরচ ও ফর্দ দেখুন →
           </button>
         </div>
         <div className="recent-list">
           {recentBazar.length === 0 ? (
-            <p className="hint">এই মাসে এখনো কোনো বাজার এন্ট্রি হয়নি।</p>
+            <p className="hint">এই মাসে এখনো কোনো খরচ এন্ট্রি হয়নি।</p>
           ) : (
             recentBazar.map((b) => (
               <div className="recent-item" key={b.id}>
@@ -167,10 +177,7 @@ export function DashboardTab({ dashboard, currentUser, onGotoTab, onOpenMemberMo
                   <div className="hint">{b.itemsSummary}</div>
                 </div>
                 <div>
-                  <strong>{fmtTk(b.totalAmount)}</strong>{' '}
-                  <span className={`badge ${b.paymentSource === 'personal_pocket' ? 'badge-amber' : 'badge-gray'}`}>
-                    {b.paymentSource === 'personal_pocket' ? 'নিজ পকেট' : 'ফান্ড'}
-                  </span>
+                  <strong>{fmtTk(b.totalAmount)}</strong>
                 </div>
               </div>
             ))
@@ -181,7 +188,7 @@ export function DashboardTab({ dashboard, currentUser, onGotoTab, onOpenMemberMo
   );
 }
 
-export function MyHistoryTab({ selectedMonth, refreshKey, onOpenBazarModal, onOpenDepositModal, onOpenBillModal, onOpenPasswordModal }) {
+export function MyHistoryTab({ selectedMonth, refreshKey, onOpenBazarModal, onOpenBillModal, onOpenPasswordModal }) {
   const [scope, setScope] = useState('mine');
   const [monthFilter, setMonthFilter] = useState(selectedMonth);
   const [typeFilter, setTypeFilter] = useState('all');
@@ -222,26 +229,25 @@ export function MyHistoryTab({ selectedMonth, refreshKey, onOpenBazarModal, onOp
         <div className="card-header">
           <div>
             <h2>{user.name} — ব্যক্তিগত হিসাব ও হিস্ট্রি</h2>
-            <p className="card-sub">আপনার নিজের করা বাজার, জমা দেওয়া টাকা, বিল এবং মাসভিত্তিক ব্যালেন্স</p>
+            <p className="card-sub">আপনার করা খরচ, সমান ভাগ এবং মাসভিত্তিক ব্যালেন্স</p>
           </div>
           <div className="btn-group">
-            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenBazarModal}>+ আমার বাজার</button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenDepositModal}>৳ আমার জমা</button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenBillModal}>🧾 আমার বিল</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenBazarModal}>+ খরচ যোগ</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenBillModal}>🧾 বিল যোগ</button>
             <button type="button" className="btn btn-outline btn-sm" onClick={onOpenPasswordModal}>🔑 পাসওয়ার্ড</button>
           </div>
         </div>
 
         <div className="kpi-grid">
           <div className="kpi-card">
-            <div className="kpi-label">চলতি মাসে আমার খরচের ভাগ</div>
+            <div className="kpi-label">চলতি মাসে আমার সমান ভাগ</div>
             <div className="kpi-value">{fmtTk(myMonthSummary?.totalExpense)}</div>
-            <div className="kpi-sub">বাজার {fmtTk(myMonthSummary?.bazarShare)} + বিল {fmtTk(myMonthSummary?.billShare)}</div>
+            <div className="hint">বাজার {fmtTk(myMonthSummary?.bazarShare)} + বিল {fmtTk(myMonthSummary?.billShare)}</div>
           </div>
           <div className="kpi-card kpi-emerald">
-            <div className="kpi-label">চলতি মাসে আমার প্রদান</div>
+            <div className="kpi-label">চলতি মাসে আমি খরচ করেছি</div>
             <div className="kpi-value">{fmtTk(myMonthSummary?.totalPaid)}</div>
-            <div className="kpi-sub">জমা {fmtTk(myMonthSummary?.cashDeposited)} + নিজ পকেট {fmtTk(myMonthSummary?.selfPaid)}</div>
+            <div className="hint">বাজার {fmtTk(myMonthSummary?.selfPaidBazar)} + বিল {fmtTk(myMonthSummary?.selfPaidBills)}</div>
           </div>
           <div className={`kpi-card ${(myMonthSummary?.netBalance || 0) >= 0 ? 'kpi-emerald' : 'kpi-red'}`}>
             <div className="kpi-label">চলতি মাসের নিট হিসাব</div>
@@ -297,9 +303,8 @@ export function MyHistoryTab({ selectedMonth, refreshKey, onOpenBazarModal, onOp
               onChange={(e) => setTypeFilter(e.target.value)}
             >
               <option value="all">সব ধরন</option>
-              <option value="bazar">বাজার</option>
-              <option value="deposit">টাকা জমা</option>
-              <option value="bill">বিল ও ভাড়া</option>
+              <option value="bazar">বাজার ও খরচ</option>
+              <option value="bill">অন্যান্য বিল</option>
             </select>
           </div>
         </div>
@@ -363,8 +368,8 @@ export function MyHistoryTab({ selectedMonth, refreshKey, onOpenBazarModal, onOp
               <thead>
                 <tr>
                   <th>মাস</th>
-                  <th>মোট খরচ</th>
-                  <th>জমা + নিজ খরচ</th>
+                  <th>সমান ভাগ</th>
+                  <th>আমি দিয়েছি</th>
                   <th>নিট ব্যালেন্স</th>
                 </tr>
               </thead>
@@ -434,11 +439,14 @@ export function MyHistoryTab({ selectedMonth, refreshKey, onOpenBazarModal, onOp
 
 export function BazarTab({
   bazarList,
+  bills = [],
   shoppingList,
   currentUser,
   settings,
   onOpenBazarModal,
+  onOpenBillModal,
   onDeleteBazar,
+  onDeleteBill,
   onRefresh,
   showToast
 }) {
@@ -507,231 +515,159 @@ export function BazarTab({
   }
 
   return (
-    <div className="dashboard-two-col">
-      <article className="card">
-        <div className="card-header">
-          <div>
-            <h2 id="bazar-table-title">বাজার খাতা (কে কত টাকার ও কী কী বাজার করলো)</h2>
-            <p className="card-sub">প্রতিটি বাজারের আইটেম ধরে বিস্তারিত হিসাব</p>
+    <div>
+      <div className="dashboard-two-col">
+        <article className="card">
+          <div className="card-header">
+            <div>
+              <h2 id="bazar-table-title">খরচ ও বাজার খাতা</h2>
+              <p className="card-sub">কে কত খরচ করলো — সবার মাঝে সমান ভাগ হয়ে হিসাব হবে</p>
+            </div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenBazarModal}>
+              + খরচ লিখুন
+            </button>
           </div>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenBazarModal}>
-            + নতুন বাজার লিখুন
-          </button>
-        </div>
-        <div tabIndex={0} role="region" aria-labelledby="bazar-table-title" className="table-wrapper">
-          <table className="responsive-table">
-            <thead>
-              <tr>
-                <th>তারিখ</th>
-                <th>বাজারকারী</th>
-                <th>কী কী বাজার হলো</th>
-                <th>টাকার উৎস</th>
-                <th>মোট টাকা</th>
-                <th>অ্যাকশন</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bazarList.length === 0 ? (
-                <tr><td colSpan={6}>এই মাসে কোনো বাজার এন্ট্রি নেই।</td></tr>
-              ) : (
-                bazarList.map((b) => {
-                  const canDel =
-                    currentUser.role === 'manager' ||
-                    b.addedById === currentUser.id ||
-                    b.buyerId === currentUser.id;
-                  return (
-                    <tr key={b.id}>
-                      <th>{b.date}</th>
-                      <td data-label="বাজারকারী">{b.buyerName}</td>
-                      <td data-label="কী কী বাজার হলো">
-                        {b.items && b.items.length > 0 ? (
-                          <div>
-                            {b.items.map((it, idx) => (
-                              <div key={idx}>
-                                • {it.name} ({it.quantity} {it.unit}) {it.price > 0 ? `— ${fmtTk(it.price)}` : ''}
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          b.itemsSummary
-                        )}
-                        {b.notes && <div className="hint">নোট: {b.notes}</div>}
-                      </td>
-                      <td data-label="টাকার উৎস">
-                        <span className={`badge ${b.paymentSource === 'personal_pocket' ? 'badge-amber' : 'badge-gray'}`}>
-                          {b.paymentSource === 'personal_pocket' ? 'নিজ পকেট' : 'হোস্টেল ফান্ড'}
-                        </span>
-                      </td>
-                      <td data-label="মোট টাকা"><strong>{fmtTk(b.totalAmount)}</strong></td>
-                      <td data-label="অ্যাকশন">
-                        {canDel && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => onDeleteBazar(b.id)}
-                          >
-                            মুছুন
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </article>
+          <div tabIndex={0} role="region" aria-labelledby="bazar-table-title" className="table-wrapper">
+            <table className="responsive-table">
+              <thead>
+                <tr>
+                  <th>তারিখ</th>
+                  <th>কে দিয়েছে</th>
+                  <th>বিবরণ</th>
+                  <th>মোট টাকা</th>
+                  <th>অ্যাকশন</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bazarList.length === 0 ? (
+                  <tr><td colSpan={5}>এই মাসে কোনো খরচ এন্ট্রি নেই।</td></tr>
+                ) : (
+                  bazarList.map((b) => {
+                    const canDel =
+                      currentUser.role === 'manager' ||
+                      b.addedById === currentUser.id ||
+                      b.buyerId === currentUser.id;
+                    return (
+                      <tr key={b.id}>
+                        <th>{b.date}</th>
+                        <td data-label="কে দিয়েছে">{b.buyerName}</td>
+                        <td data-label="বিবরণ">
+                          {b.items && b.items.length > 0 ? (
+                            <div>
+                              {b.items.map((it, idx) => (
+                                <div key={idx}>
+                                  • {it.name} ({it.quantity} {it.unit}) {it.price > 0 ? `— ${fmtTk(it.price)}` : ''}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            b.itemsSummary
+                          )}
+                          {b.notes && <div className="hint">নোট: {b.notes}</div>}
+                        </td>
+                        <td data-label="মোট টাকা"><strong>{fmtTk(b.totalAmount)}</strong></td>
+                        <td data-label="অ্যাকশন">
+                          {canDel && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => onDeleteBazar(b.id)}
+                            >
+                              মুছুন
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </article>
 
-      <article className="card">
-        <div className="card-header">
-          <div>
-            <h2>বাজারের ফর্দ (কী কী আনতে হবে)</h2>
-            <p className="card-sub">বাজারে যাওয়ার আগে লিস্ট দেখুন বা টিক দিন</p>
-          </div>
-        </div>
-        <form className="inline-form" onSubmit={handleAddShopping} noValidate>
-          <div className="field">
-            <label htmlFor="shop-item-name">আইটেম <span aria-hidden="true">*</span></label>
-            <input
-              type="text"
-              id="shop-item-name"
-              required
-              placeholder="যেমন: চাল, আলু, তেল"
-              value={itemName}
-              onChange={(e) => setItemName(e.target.value)}
-            />
-          </div>
-          <div className="form-row-3">
-            <div className="field">
-              <label htmlFor="shop-qty">পরিমাণ</label>
-              <input type="text" id="shop-qty" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="shop-unit">একক</label>
-              <select id="shop-unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
-                {units.map((u) => <option key={u} value={u}>{u}</option>)}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="shop-priority">গুরুত্ব</label>
-              <select id="shop-priority" value={priority} onChange={(e) => setPriority(e.target.value)}>
-                <option value="normal">সাধারণ</option>
-                <option value="urgent">জরুরি</option>
-              </select>
+        <article className="card">
+          <div className="card-header">
+            <div>
+              <h2>বাজারের ফর্দ (কী কী আনতে হবে)</h2>
+              <p className="card-sub">বাজারে যাওয়ার আগে লিস্ট দেখুন বা টিক দিন</p>
             </div>
           </div>
-          <button type="submit" className="btn btn-secondary btn-full" disabled={adding}>
-            {adding ? 'যোগ হচ্ছে...' : 'ফর্দে যোগ করুন'}
-          </button>
-        </form>
+          <form className="inline-form" onSubmit={handleAddShopping} noValidate>
+            <div className="field">
+              <label htmlFor="shop-item-name">আইটেম <span aria-hidden="true">*</span></label>
+              <input
+                type="text"
+                id="shop-item-name"
+                required
+                placeholder="যেমন: চাল, আলু, তেল"
+                value={itemName}
+                onChange={(e) => setItemName(e.target.value)}
+              />
+            </div>
+            <div className="form-row-3">
+              <div className="field">
+                <label htmlFor="shop-qty">পরিমাণ</label>
+                <input type="text" id="shop-qty" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="shop-unit">একক</label>
+                <select id="shop-unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
+                  {units.map((u) => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="shop-priority">গুরুত্ব</label>
+                <select id="shop-priority" value={priority} onChange={(e) => setPriority(e.target.value)}>
+                  <option value="normal">সাধারণ</option>
+                  <option value="urgent">জরুরি</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" className="btn btn-secondary btn-full" disabled={adding}>
+              {adding ? 'যোগ হচ্ছে...' : 'ফর্দে যোগ করুন'}
+            </button>
+          </form>
 
-        <ul className="shopping-ul">
-          {shoppingList.length === 0 ? (
-            <li className="hint">ফর্দে কোনো আইটেম নেই।</li>
-          ) : (
-            shoppingList.map((item) => (
-              <li className={`shopping-li ${item.status === 'bought' ? 'is-bought' : ''}`} key={item.id}>
-                <label className="shopping-left">
-                  <input
-                    type="checkbox"
-                    className="shopping-check"
-                    checked={item.status === 'bought'}
-                    onChange={() => toggleShoppingItem(item.id)}
-                  />
-                  <span>
-                    <strong>{item.itemName}</strong> ({item.quantity} {item.unit}){' '}
-                    {item.priority === 'urgent' && item.status === 'needed' && (
-                      <span className="badge badge-red">জরুরি</span>
-                    )}
-                  </span>
-                </label>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  aria-label="মুছুন"
-                  onClick={() => deleteShoppingItem(item.id)}
-                >
-                  ✕
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      </article>
-    </div>
-  );
-}
-
-export function FinanceTab({
-  deposits,
-  bills,
-  currentUser,
-  onOpenDepositModal,
-  onOpenBillModal,
-  onDeleteDeposit,
-  onDeleteBill
-}) {
-  return (
-    <div className="dashboard-two-col">
-      <article className="card">
-        <div className="card-header">
-          <div>
-            <h2 id="deposits-table-title">টাকা জমা খাতা (Cash In)</h2>
-            <p className="card-sub">কে কত টাকা হোস্টেল ফান্ডে জমা দিল</p>
-          </div>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenDepositModal}>
-            + জমা লিখুন
-          </button>
-        </div>
-        <div tabIndex={0} role="region" aria-labelledby="deposits-table-title" className="table-wrapper">
-          <table className="responsive-table">
-            <thead>
-              <tr>
-                <th>তারিখ</th>
-                <th>সদস্য</th>
-                <th>মাধ্যম</th>
-                <th>টাকা</th>
-                <th>নোট</th>
-                <th>অ্যাকশন</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deposits.length === 0 ? (
-                <tr><td colSpan={6}>এই মাসে কোনো জমা এন্ট্রি নেই।</td></tr>
-              ) : (
-                deposits.map((d) => {
-                  const canDel =
-                    currentUser.role === 'manager' ||
-                    d.memberId === currentUser.id ||
-                    d.addedByName === currentUser.name;
-                  return (
-                    <tr key={d.id}>
-                      <th>{d.date}</th>
-                      <td data-label="সদস্য">{d.memberName}</td>
-                      <td data-label="মাধ্যম"><span className="badge badge-gray">{d.method}</span></td>
-                      <td data-label="টাকা"><strong>{fmtTk(d.amount)}</strong></td>
-                      <td data-label="নোট">{d.note || '—'}</td>
-                      <td data-label="অ্যাকশন">
-                        {canDel && (
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDeleteDeposit(d.id)}>
-                            মুছুন
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </article>
+          <ul className="shopping-ul">
+            {shoppingList.length === 0 ? (
+              <li className="hint">ফর্দে কোনো আইটেম নেই।</li>
+            ) : (
+              shoppingList.map((item) => (
+                <li className={`shopping-li ${item.status === 'bought' ? 'is-bought' : ''}`} key={item.id}>
+                  <label className="shopping-left">
+                    <input
+                      type="checkbox"
+                      className="shopping-check"
+                      checked={item.status === 'bought'}
+                      onChange={() => toggleShoppingItem(item.id)}
+                    />
+                    <span>
+                      <strong>{item.itemName}</strong> ({item.quantity} {item.unit}){' '}
+                      {item.priority === 'urgent' && item.status === 'needed' && (
+                        <span className="badge badge-red">জরুরি</span>
+                      )}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label="মুছুন"
+                    onClick={() => deleteShoppingItem(item.id)}
+                  >
+                    ✕
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </article>
+      </div>
 
       <article className="card">
         <div className="card-header">
           <div>
-            <h2 id="bills-table-title">হোস্টেলের অন্যান্য খরচ ও বিল</h2>
+            <h2 id="bills-table-title">অন্যান্য শেয়ার্ড বিল</h2>
             <p className="card-sub">বাসা ভাড়া, গ্যাস, বিদ্যুৎ, ওয়াইফাই, বুয়া বিল ইত্যাদি</p>
           </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={onOpenBillModal}>
@@ -744,7 +680,7 @@ export function FinanceTab({
               <tr>
                 <th>তারিখ</th>
                 <th>খাত ও বিবরণ</th>
-                <th>পরিশোধকারী</th>
+                <th>কে দিয়েছে</th>
                 <th>টাকা</th>
                 <th>অ্যাকশন</th>
               </tr>
@@ -765,10 +701,7 @@ export function FinanceTab({
                         <span className="badge badge-amber">{b.category}</span>{' '}
                         <strong>{b.title}</strong>
                       </td>
-                      <td data-label="পরিশোধকারী">
-                        {b.paidByName}{' '}
-                        <span className="hint">({b.paymentSource === 'personal_pocket' ? 'নিজ পকেট' : 'ফান্ড'})</span>
-                      </td>
+                      <td data-label="কে দিয়েছে">{b.paidByName}</td>
                       <td data-label="টাকা"><strong>{fmtTk(b.amount)}</strong></td>
                       <td data-label="অ্যাকশন">
                         {canDel && (

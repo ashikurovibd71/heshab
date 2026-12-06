@@ -29,7 +29,7 @@ export async function POST(request) {
     const category = String(body.category || 'অন্যান্য').trim();
     const title = String(body.title || '').trim();
     const amount = round2(body.amount);
-    const paymentSource = body.paymentSource === 'personal_pocket' ? 'personal_pocket' : 'hostel_fund';
+    const paymentSource = 'personal_pocket';
     const splitAmong = String(body.splitAmong || 'all_active').trim() || 'all_active';
 
     if (!title || amount <= 0) {

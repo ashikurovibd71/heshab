@@ -220,34 +220,53 @@ function getSettingsObj(state) {
   };
 }
 
+function computeSettlementTransfers(members) {
+  const debtors = members
+    .filter((m) => m.netBalance < -0.01)
+    .map((m) => ({ id: m.memberId, name: m.name, remaining: round2(Math.abs(m.netBalance)) }))
+    .sort((a, b) => b.remaining - a.remaining);
+
+  const creditors = members
+    .filter((m) => m.netBalance > 0.01)
+    .map((m) => ({ id: m.memberId, name: m.name, remaining: round2(m.netBalance) }))
+    .sort((a, b) => b.remaining - a.remaining);
+
+  const transfers = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const d = debtors[i];
+    const c = creditors[j];
+    const amt = round2(Math.min(d.remaining, c.remaining));
+    if (amt > 0.01) {
+      transfers.push({
+        fromId: d.id,
+        fromName: d.name,
+        toId: c.id,
+        toName: c.name,
+        amount: amt
+      });
+    }
+    d.remaining = round2(d.remaining - amt);
+    c.remaining = round2(c.remaining - amt);
+    if (d.remaining <= 0.01) i++;
+    if (c.remaining <= 0.01) j++;
+  }
+  return transfers;
+}
+
 function computeMonthSummary(state, month) {
   const users = state.Users || [];
   const activeUsers = users.filter((u) => u.active !== false);
   const bazarList = (state.Bazar || []).filter((b) => b.month === month);
-  const depositList = (state.Deposits || []).filter((d) => d.month === month);
   const billList = (state.Bills || []).filter((b) => b.month === month);
 
   const totalBazar = round2(bazarList.reduce((acc, b) => acc + (Number(b.totalAmount) || 0), 0));
-  const fundBazar = round2(
-    bazarList
-      .filter((b) => b.paymentSource !== 'personal_pocket')
-      .reduce((acc, b) => acc + (Number(b.totalAmount) || 0), 0)
-  );
-  const personalBazar = round2(totalBazar - fundBazar);
-
   const totalBills = round2(billList.reduce((acc, b) => acc + (Number(b.amount) || 0), 0));
-  const fundBills = round2(
-    billList
-      .filter((b) => b.paymentSource !== 'personal_pocket')
-      .reduce((acc, b) => acc + (Number(b.amount) || 0), 0)
-  );
-  const totalDeposits = round2(depositList.reduce((acc, d) => acc + (Number(d.amount) || 0), 0));
-  const cashInFund = round2(totalDeposits - fundBazar - fundBills);
 
   const participatingIds = new Set(activeUsers.map((u) => u.id));
-  depositList.forEach((d) => participatingIds.add(d.memberId));
-  bazarList.forEach((b) => { if (b.paymentSource === 'personal_pocket') participatingIds.add(b.buyerId); });
-  billList.forEach((b) => { if (b.paymentSource === 'personal_pocket' && b.paidByMemberId) participatingIds.add(b.paidByMemberId); });
+  bazarList.forEach((b) => { if (b.buyerId) participatingIds.add(b.buyerId); });
+  billList.forEach((b) => { if (b.paidByMemberId) participatingIds.add(b.paidByMemberId); });
 
   const relevantUsers = users.filter((u) => participatingIds.has(u.id));
   const bazarTargets = activeUsers.length > 0 ? activeUsers : relevantUsers;
@@ -280,21 +299,18 @@ function computeMonthSummary(state, month) {
     const billShare = round2(billShareByMember[u.id] || 0);
     const totalExpense = round2(bazarShare + billShare);
 
-    const cashDeposited = round2(
-      depositList.filter((d) => d.memberId === u.id).reduce((acc, d) => acc + (Number(d.amount) || 0), 0)
-    );
     const selfPaidBazar = round2(
       bazarList
-        .filter((b) => b.buyerId === u.id && b.paymentSource === 'personal_pocket')
+        .filter((b) => b.buyerId === u.id)
         .reduce((acc, b) => acc + (Number(b.totalAmount) || 0), 0)
     );
     const selfPaidBills = round2(
       billList
-        .filter((b) => b.paidByMemberId === u.id && b.paymentSource === 'personal_pocket')
+        .filter((b) => b.paidByMemberId === u.id)
         .reduce((acc, b) => acc + (Number(b.amount) || 0), 0)
     );
     const selfPaid = round2(selfPaidBazar + selfPaidBills);
-    const totalPaid = round2(cashDeposited + selfPaid);
+    const totalPaid = selfPaid;
     const netBalance = round2(totalPaid - totalExpense);
 
     return {
@@ -307,7 +323,7 @@ function computeMonthSummary(state, month) {
       bazarShare,
       billShare,
       totalExpense,
-      cashDeposited,
+      cashDeposited: 0,
       selfPaidBazar,
       selfPaidBills,
       selfPaid,
@@ -317,25 +333,31 @@ function computeMonthSummary(state, month) {
     };
   });
 
+  const totalExpense = round2(totalBazar + totalBills);
+  const perPersonExpense = bazarTargets.length > 0 ? round2(totalExpense / bazarTargets.length) : 0;
+  const settlements = computeSettlementTransfers(members);
+
   return {
     month,
     totalBazar,
-    fundBazar,
-    personalBazar,
+    fundBazar: 0,
+    personalBazar: totalBazar,
     perPersonBazar: round2(perPersonBazar),
     totalBills,
-    fundBills,
-    totalExpense: round2(totalBazar + totalBills),
-    totalDeposits,
-    cashInFund,
+    fundBills: 0,
+    totalExpense,
+    perPersonExpense,
+    totalDeposits: 0,
+    cashInFund: 0,
     activeMemberCount: activeUsers.length,
-    members
+    members,
+    settlements
   };
 }
 
 function buildAllMonthlySummaryRows(state) {
   const months = new Set([formatLocalDate(0).slice(0, 7)]);
-  for (const col of ['Bazar', 'Deposits', 'Bills']) {
+  for (const col of ['Bazar', 'Bills']) {
     for (const row of state[col] || []) {
       if (row.month) months.add(row.month);
     }

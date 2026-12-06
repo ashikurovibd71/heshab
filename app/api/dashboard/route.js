@@ -18,7 +18,7 @@ export async function GET(request) {
   const summary = computeMonthSummary(state, month);
 
   const monthSet = new Set([currentMonth, month]);
-  for (const col of ['Bazar', 'Deposits', 'Bills']) {
+  for (const col of ['Bazar', 'Bills']) {
     for (const row of state[col] || []) {
       if (row.month) monthSet.add(row.month);
     }

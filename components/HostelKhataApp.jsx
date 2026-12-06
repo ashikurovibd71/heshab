@@ -7,12 +7,10 @@ import { usePwaInstall, PwaInstallModal } from './PwaManager';
 import {
   DashboardTab,
   MyHistoryTab,
-  BazarTab,
-  FinanceTab
+  BazarTab
 } from './TabPanels';
 import {
   BazarModal,
-  DepositModal,
   BillModal,
   MemberModal,
   PasswordModal,
@@ -25,10 +23,9 @@ function currentMonthStr() {
 }
 
 const TABS = [
-  { id: 'dashboard', icon: '🏠', label: 'ড্যাশবোর্ড ও হিসাব', shortLabel: 'হিসাব' },
+  { id: 'dashboard', icon: '🏠', label: 'হিসাব ও সমন্বয়', shortLabel: 'হিসাব' },
   { id: 'my-history', icon: '👤', label: 'আমার হিসাব ও হিস্ট্রি', shortLabel: 'আমার' },
-  { id: 'bazar', icon: '🛒', label: 'বাজার খাতা ও ফর্দ', shortLabel: 'বাজার' },
-  { id: 'finance', icon: '💰', label: 'জমা ও অন্যান্য বিল', shortLabel: 'বিল/জমা' }
+  { id: 'bazar', icon: '🛒', label: 'খরচ, বিল ও ফর্দ', shortLabel: 'খরচ ও ফর্দ' }
 ];
 
 export default function HostelKhataApp({ initialUser, initialHasUsers, initialSettings }) {
@@ -44,14 +41,12 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
   const [dashboard, setDashboard] = useState(null);
   const [bazarList, setBazarList] = useState([]);
   const [shoppingList, setShoppingList] = useState([]);
-  const [deposits, setDeposits] = useState([]);
   const [bills, setBills] = useState([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const loadSeqRef = useRef(0);
 
   // Modals
   const [bazarOpen, setBazarOpen] = useState(false);
-  const [depositOpen, setDepositOpen] = useState(false);
   const [billOpen, setBillOpen] = useState(false);
   const [memberOpen, setMemberOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -77,14 +72,12 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
         dashRes,
         bazRes,
         shopRes,
-        depRes,
         billRes
       ] = await Promise.all([
         apiFetch('/api/members'),
         apiFetch(`/api/dashboard?month=${encodeURIComponent(selectedMonth)}`),
         apiFetch(`/api/bazar?month=${encodeURIComponent(selectedMonth)}`),
         apiFetch('/api/shopping-list'),
-        apiFetch(`/api/deposits?month=${encodeURIComponent(selectedMonth)}`),
         apiFetch(`/api/bills?month=${encodeURIComponent(selectedMonth)}`)
       ]);
 
@@ -104,12 +97,11 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
         return;
       }
 
-      const [memD, dashD, bazD, shopD, depD, billD] = await Promise.all([
+      const [memD, dashD, bazD, shopD, billD] = await Promise.all([
         memRes.json(),
         dashRes.json(),
         bazRes.json(),
         shopRes.json(),
-        depRes.json(),
         billRes.json()
       ]);
 
@@ -125,7 +117,6 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
       }
       if (bazRes.ok) setBazarList(bazD.bazar || []);
       if (shopRes.ok) setShoppingList(shopD.items || []);
-      if (depRes.ok) setDeposits(depD.deposits || []);
       if (billRes.ok) setBills(billD.bills || []);
       setRefreshKey((k) => k + 1);
     } catch {
@@ -278,13 +269,10 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
           <main className="main-content">
             <section className="quick-bar" aria-label="দ্রুত এন্ট্রি">
               <button type="button" className="btn btn-primary" onClick={() => setBazarOpen(true)}>
-                + বাজার যোগ করুন
-              </button>
-              <button type="button" className="btn btn-secondary" onClick={() => setDepositOpen(true)}>
-                ৳ টাকা জমা দিন
+                + খরচ / বাজার যোগ করুন
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setBillOpen(true)}>
-                🧾 বিল/ভাড়া যোগ করুন
+                🧾 অন্যান্য বিল যোগ করুন
               </button>
             </section>
 
@@ -305,7 +293,6 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
                   selectedMonth={selectedMonth}
                   refreshKey={refreshKey}
                   onOpenBazarModal={() => setBazarOpen(true)}
-                  onOpenDepositModal={() => setDepositOpen(true)}
                   onOpenBillModal={() => setBillOpen(true)}
                   onOpenPasswordModal={() => setPasswordOpen(true)}
                 />
@@ -316,27 +303,16 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
               <section role="tabpanel" aria-labelledby="nav-bazar" tabIndex={0}>
                 <BazarTab
                   bazarList={bazarList}
+                  bills={bills}
                   shoppingList={shoppingList}
                   currentUser={user}
                   settings={settings}
                   onOpenBazarModal={() => setBazarOpen(true)}
-                  onDeleteBazar={(id) => askDelete('আপনি কি নিশ্চিতভাবে এই বাজারের এন্ট্রি মুছে ফেলতে চান?', `/api/bazar/${id}`)}
+                  onOpenBillModal={() => setBillOpen(true)}
+                  onDeleteBazar={(id) => askDelete('আপনি কি নিশ্চিতভাবে এই খরচের এন্ট্রি মুছে ফেলতে চান?', `/api/bazar/${id}`)}
+                  onDeleteBill={(id) => askDelete('এই বিলের হিসাব কি মুছে ফেলবেন?', `/api/bills/${id}`)}
                   onRefresh={loadAllData}
                   showToast={showToast}
-                />
-              </section>
-            )}
-
-            {activeTab === 'finance' && (
-              <section role="tabpanel" aria-labelledby="nav-finance" tabIndex={0}>
-                <FinanceTab
-                  deposits={deposits}
-                  bills={bills}
-                  currentUser={user}
-                  onOpenDepositModal={() => setDepositOpen(true)}
-                  onOpenBillModal={() => setBillOpen(true)}
-                  onDeleteDeposit={(id) => askDelete('এই টাকা জমার এন্ট্রি কি মুছে ফেলবেন?', `/api/deposits/${id}`)}
-                  onDeleteBill={(id) => askDelete('এই বিলের হিসাব কি মুছে ফেলবেন?', `/api/bills/${id}`)}
                 />
               </section>
             )}
@@ -350,15 +326,6 @@ export default function HostelKhataApp({ initialUser, initialHasUsers, initialSe
             members={members}
             currentUser={user}
             shoppingList={shoppingList}
-            settings={settings}
-            onSaved={loadAllData}
-            showToast={showToast}
-          />
-          <DepositModal
-            open={depositOpen}
-            onClose={() => setDepositOpen(false)}
-            members={members}
-            currentUser={user}
             settings={settings}
             onSaved={loadAllData}
             showToast={showToast}

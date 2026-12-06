@@ -18,7 +18,7 @@ export async function GET(request) {
 
   // Collect all months present in the database
   const monthSet = new Set([currentMonth]);
-  for (const col of ['Bazar', 'Deposits', 'Bills']) {
+  for (const col of ['Bazar', 'Bills']) {
     for (const row of state[col] || []) {
       if (row.month) monthSet.add(row.month);
     }
@@ -80,43 +80,20 @@ export async function GET(request) {
     if (month !== 'all' && b.month !== month) continue;
     if (typeFilter !== 'all' && typeFilter !== 'bazar') continue;
 
-    const myCredit = b.buyerId === user.id && b.paymentSource === 'personal_pocket' ? Number(b.totalAmount) || 0 : 0;
+    const myCredit = b.buyerId === user.id ? Number(b.totalAmount) || 0 : 0;
     transactions.push({
       id: b.id,
       date: b.date,
       month: b.month,
       type: 'bazar',
-      typeLabel: b.paymentSource === 'personal_pocket' ? 'বাজার (নিজ পকেট)' : 'বাজার (ফান্ড)',
+      typeLabel: 'বাজার / খরচ',
       title: `${b.buyerName} — বাজার`,
       detail: b.itemsSummary + (b.notes ? ` (${b.notes})` : ''),
       amount: Number(b.totalAmount) || 0,
-      paymentSource: b.paymentSource,
+      paymentSource: 'personal_pocket',
       creditToMe: round2(myCredit),
       actorName: b.addedByName || b.buyerName,
       createdAt: b.createdAt || ''
-    });
-  }
-
-  for (const d of state.Deposits || []) {
-    const isMine = d.memberId === user.id || d.addedByName === user.name;
-    if (scope === 'mine' && !isMine) continue;
-    if (month !== 'all' && d.month !== month) continue;
-    if (typeFilter !== 'all' && typeFilter !== 'deposit') continue;
-
-    const myCredit = d.memberId === user.id ? Number(d.amount) || 0 : 0;
-    transactions.push({
-      id: d.id,
-      date: d.date,
-      month: d.month,
-      type: 'deposit',
-      typeLabel: `টাকা জমা (${d.method})`,
-      title: `${d.memberName} — জমা`,
-      detail: d.note || d.method,
-      amount: Number(d.amount) || 0,
-      paymentSource: 'deposit',
-      creditToMe: round2(myCredit),
-      actorName: d.addedByName || d.memberName,
-      createdAt: d.createdAt || ''
     });
   }
 
@@ -126,17 +103,17 @@ export async function GET(request) {
     if (month !== 'all' && bl.month !== month) continue;
     if (typeFilter !== 'all' && typeFilter !== 'bill') continue;
 
-    const myCredit = bl.paidByMemberId === user.id && bl.paymentSource === 'personal_pocket' ? Number(bl.amount) || 0 : 0;
+    const myCredit = bl.paidByMemberId === user.id ? Number(bl.amount) || 0 : 0;
     transactions.push({
       id: bl.id,
       date: bl.date,
       month: bl.month,
       type: 'bill',
-      typeLabel: `${bl.category} (${bl.paymentSource === 'personal_pocket' ? 'নিজ পকেট' : 'ফান্ড'})`,
+      typeLabel: bl.category || 'বিল',
       title: bl.title,
-      detail: `পরিশোধকারী: ${bl.paidByName}`,
+      detail: `খরচ করেছেন: ${bl.paidByName}`,
       amount: Number(bl.amount) || 0,
-      paymentSource: bl.paymentSource,
+      paymentSource: 'personal_pocket',
       creditToMe: round2(myCredit),
       actorName: bl.addedByName || bl.paidByName,
       createdAt: bl.createdAt || ''

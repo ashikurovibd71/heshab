@@ -37,7 +37,7 @@ export async function POST(request) {
     const body = await request.json();
     const date = isValidDateStr(body.date) ? body.date : formatLocalDate(0);
     const month = date.slice(0, 7);
-    const paymentSource = body.paymentSource === 'personal_pocket' ? 'personal_pocket' : 'hostel_fund';
+    const paymentSource = 'personal_pocket';
     const notes = String(body.notes || '').trim();
     const rawItems = Array.isArray(body.items) ? body.items : [];
 

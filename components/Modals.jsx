@@ -15,7 +15,6 @@ export function BazarModal({ open, onClose, members, currentUser, shoppingList, 
   const units = settings?.bazarUnits?.length ? settings.bazarUnits : FALLBACK_UNITS;
   const [date, setDate] = useState(todayStr());
   const [buyerId, setBuyerId] = useState('');
-  const [paymentSource, setPaymentSource] = useState('hostel_fund');
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState([{ name: '', quantity: '1', unit: units[0], price: '' }]);
   const [totalAmount, setTotalAmount] = useState('');
@@ -25,7 +24,6 @@ export function BazarModal({ open, onClose, members, currentUser, shoppingList, 
     if (open) {
       setDate(todayStr());
       setBuyerId(currentUser?.id || members[0]?.id || '');
-      setPaymentSource('hostel_fund');
       setNotes('');
       setItems([{ name: '', quantity: '1', unit: units[0], price: '' }]);
       setTotalAmount('');
@@ -80,7 +78,7 @@ export function BazarModal({ open, onClose, members, currentUser, shoppingList, 
         body: JSON.stringify({
           date,
           buyerId,
-          paymentSource,
+          paymentSource: 'personal_pocket',
           notes,
           totalAmount: Number(totalAmount) || 0,
           items
@@ -105,29 +103,22 @@ export function BazarModal({ open, onClose, members, currentUser, shoppingList, 
     <ModalDialog open={open} onClose={onClose} titleId="bazar-modal-title">
       <form className="dialog-form" onSubmit={handleSubmit} noValidate>
         <div className="dialog-header">
-          <h1 id="bazar-modal-title">নতুন বাজার এন্ট্রি</h1>
+          <h1 id="bazar-modal-title">নতুন খরচ / বাজার এন্ট্রি</h1>
           <button type="button" className="btn-close-dialog" onClick={onClose} aria-label="বন্ধ করুন">✕</button>
         </div>
 
         <div className="dialog-body">
-          <div className="form-row-3">
+          <div className="form-row-2">
             <div className="field">
               <label htmlFor="baz-date">তারিখ <span aria-hidden="true">*</span></label>
               <input type="date" id="baz-date" value={date} onChange={(e) => setDate(e.target.value)} required autoFocus />
             </div>
             <div className="field">
-              <label htmlFor="baz-buyer">বাজারকারী <span aria-hidden="true">*</span></label>
+              <label htmlFor="baz-buyer">কে খরচ করেছেন? <span aria-hidden="true">*</span></label>
               <select id="baz-buyer" value={buyerId} onChange={(e) => setBuyerId(e.target.value)} required>
                 {members.filter((m) => m.active).map((m) => (
                   <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="baz-source">টাকা কোথা থেকে?</label>
-              <select id="baz-source" value={paymentSource} onChange={(e) => setPaymentSource(e.target.value)}>
-                <option value="hostel_fund">হোস্টেল ফান্ড / ম্যানেজার</option>
-                <option value="personal_pocket">নিজের পকেট থেকে (সমন্বয় হবে)</option>
               </select>
             </div>
           </div>
@@ -225,108 +216,6 @@ export function BazarModal({ open, onClose, members, currentUser, shoppingList, 
   );
 }
 
-export function DepositModal({ open, onClose, members, currentUser, settings, onSaved, showToast }) {
-  const methods = settings?.paymentMethods?.length ? settings.paymentMethods : ['Cash', 'bKash', 'Nagad', 'Rocket', 'Bank'];
-  const [date, setDate] = useState(todayStr());
-  const [memberId, setMemberId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState(methods[0]);
-  const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setDate(todayStr());
-      setMemberId(currentUser?.id || members[0]?.id || '');
-      setAmount('');
-      setMethod(methods[0]);
-      setNote('');
-    }
-  }, [open, currentUser, members]);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await apiFetch('/api/deposits', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date, memberId, amount: Number(amount), method, note })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || 'জমা সেভ করা যায়নি।', 'error');
-        return;
-      }
-      showToast('টাকা জমা সেভ হয়েছে!', 'success');
-      onClose();
-      onSaved();
-    } catch {
-      showToast('সার্ভার ত্রুটি।', 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <ModalDialog open={open} onClose={onClose} titleId="deposit-modal-title">
-      <form className="dialog-form" onSubmit={handleSubmit} noValidate>
-        <div className="dialog-header">
-          <h1 id="deposit-modal-title">টাকা জমা এন্ট্রি</h1>
-          <button type="button" className="btn-close-dialog" onClick={onClose} aria-label="বন্ধ করুন">✕</button>
-        </div>
-        <div className="dialog-body">
-          <div className="form-row-2">
-            <div className="field">
-              <label htmlFor="dep-date">তারিখ <span aria-hidden="true">*</span></label>
-              <input type="date" id="dep-date" value={date} onChange={(e) => setDate(e.target.value)} required autoFocus />
-            </div>
-            <div className="field">
-              <label htmlFor="dep-member">কে জমা দিলেন? <span aria-hidden="true">*</span></label>
-              <select id="dep-member" value={memberId} onChange={(e) => setMemberId(e.target.value)} required>
-                {members.filter((m) => m.active).map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="form-row-2">
-            <div className="field">
-              <label htmlFor="dep-amount">টাকার পরিমাণ (৳) <span aria-hidden="true">*</span></label>
-              <input
-                type="number"
-                id="dep-amount"
-                step="1"
-                min="1"
-                required
-                placeholder="যেমন: 2000"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="dep-method">মাধ্যম</label>
-              <select id="dep-method" value={method} onChange={(e) => setMethod(e.target.value)}>
-                {methods.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="dep-note">নোট</label>
-            <input type="text" id="dep-note" placeholder="যেমন: মাসের ১ম কিস্তি" value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
-        </div>
-        <div className="dialog-footer">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>বাতিল</button>
-          <button type="submit" className="btn btn-primary" disabled={saving}>
-            {saving ? 'সেভ হচ্ছে...' : 'জমা সেভ করুন'}
-          </button>
-        </div>
-      </form>
-    </ModalDialog>
-  );
-}
-
 const FALLBACK_CATEGORIES = [
   'বাসা ভাড়া',
   'বুয়া/কুক বিল',
@@ -346,7 +235,6 @@ export function BillModal({ open, onClose, members, currentUser, settings, onSav
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [paidByMemberId, setPaidByMemberId] = useState('');
-  const [paymentSource, setPaymentSource] = useState('hostel_fund');
   const [splitMode, setSplitMode] = useState('all_active');
   const [selectedSplitIds, setSelectedSplitIds] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -358,7 +246,6 @@ export function BillModal({ open, onClose, members, currentUser, settings, onSav
       setTitle('');
       setAmount('');
       setPaidByMemberId(currentUser?.id || activeMembers[0]?.id || '');
-      setPaymentSource('hostel_fund');
       setSplitMode('all_active');
       setSelectedSplitIds(activeMembers.map((m) => m.id));
     }
@@ -388,7 +275,7 @@ export function BillModal({ open, onClose, members, currentUser, settings, onSav
           title,
           amount: Number(amount),
           paidByMemberId,
-          paymentSource,
+          paymentSource: 'personal_pocket',
           splitAmong
         })
       });
@@ -438,7 +325,7 @@ export function BillModal({ open, onClose, members, currentUser, settings, onSav
               onChange={(e) => setTitle(e.target.value)}
             />
           </div>
-          <div className="form-row-3">
+          <div className="form-row-2">
             <div className="field">
               <label htmlFor="bill-amount">মোট টাকা (৳) <span aria-hidden="true">*</span></label>
               <input
@@ -453,18 +340,11 @@ export function BillModal({ open, onClose, members, currentUser, settings, onSav
               />
             </div>
             <div className="field">
-              <label htmlFor="bill-payer">পরিশোধকারী</label>
+              <label htmlFor="bill-payer">কে টাকা দিয়েছেন?</label>
               <select id="bill-payer" value={paidByMemberId} onChange={(e) => setPaidByMemberId(e.target.value)}>
                 {activeMembers.map((m) => (
                   <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="bill-source">টাকার উৎস</label>
-              <select id="bill-source" value={paymentSource} onChange={(e) => setPaymentSource(e.target.value)}>
-                <option value="hostel_fund">হোস্টেল ফান্ড</option>
-                <option value="personal_pocket">নিজের পকেট থেকে</option>
               </select>
             </div>
           </div>
