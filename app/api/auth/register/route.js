@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { sheetsDb, generateId } from '@/db/sheetsDb';
+import { neonDb } from '@/db/neonDb';
 import { sanitizeUser, createSessionToken, attachSessionCookie } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -28,25 +28,12 @@ export async function POST(request) {
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const created = await sheetsDb.mutate((draft) => {
-      const exists = (draft.Users || []).some(
-        (u) => String(u.username || '').trim().toLowerCase() === username
-      );
-      if (exists) throw new Error('DUPLICATE_USERNAME');
-      const isFirst = (draft.Users || []).length === 0;
-      const newUser = {
-        id: generateId('usr'),
-        name,
-        username,
-        phone,
-        room: room || '101',
-        role: isFirst ? 'manager' : 'member',
-        passwordHash,
-        active: true,
-        createdAt: new Date().toISOString()
-      };
-      draft.Users.push(newUser);
-      return newUser;
+    const created = await neonDb.createUser({
+      name,
+      username,
+      phone,
+      room: room || '101',
+      passwordHash
     });
 
     const token = createSessionToken(created);

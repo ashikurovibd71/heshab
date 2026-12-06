@@ -9,7 +9,7 @@ const hindSiliguri = Hind_Siliguri({
 
 export const metadata = {
   title: 'হোস্টেল টালি খাতা — বাজার ও হিসাব-নিকাশ অ্যাপ',
-  description: 'হোস্টেলের বাজার, ব্যক্তিগত হিসাব ও হিস্ট্রি এবং Google Sheets ভিত্তিক হিসাব-নিকাশ অ্যাপ।',
+  description: 'হোস্টেলের বাজার, ব্যক্তিগত হিসাব ও হিস্ট্রি এবং Neon PostgreSQL ডাটাবেজ অ্যাপ।',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,

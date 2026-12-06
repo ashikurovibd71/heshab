@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { sheetsDb, computeMonthSummary, getSettingsObj, formatLocalDate } from '@/db/sheetsDb';
+import { neonDb, computeMonthSummary, getSettingsObj, formatLocalDate } from '@/db/neonDb';
 import { getCurrentUser, isValidMonthStr } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -8,7 +8,7 @@ export async function GET(request) {
   const user = await getCurrentUser('GET /api/dashboard');
   if (!user) return NextResponse.json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' }, { status: 401 });
 
-  const state = await sheetsDb.readState();
+  const state = await neonDb.readState();
   const { searchParams } = new URL(request.url);
   const today = formatLocalDate(0);
   const currentMonth = today.slice(0, 7);
@@ -37,7 +37,6 @@ export async function GET(request) {
     summary,
     recentBazar,
     settings: getSettingsObj(state),
-    neededShoppingCount: (state.Shopping_List || []).filter((s) => s.status === 'needed').length,
-    dbMeta: sheetsDb.getDbMeta()
+    neededShoppingCount: (state.Shopping_List || []).filter((s) => s.status === 'needed').length
   });
 }

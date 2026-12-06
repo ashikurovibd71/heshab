@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { sheetsDb, generateId, round2 } from '@/db/sheetsDb';
+import { neonDb, round2 } from '@/db/neonDb';
 import { getCurrentUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -8,12 +8,8 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' }, { status: 401 });
 
-  const state = await sheetsDb.readState();
-  const rows = [...(state.Shopping_List || [])].sort((a, b) => {
-    if (a.status !== b.status) return a.status === 'needed' ? -1 : 1;
-    return b.createdAt.localeCompare(a.createdAt);
-  });
-  return NextResponse.json({ items: rows });
+  const items = await neonDb.listShoppingList();
+  return NextResponse.json({ items });
 }
 
 export async function POST(request) {
@@ -31,21 +27,13 @@ export async function POST(request) {
     if (!itemName) {
       return NextResponse.json({ error: 'প্রয়োজনীয় জিনিসের নাম লিখুন।' }, { status: 400 });
     }
-    const created = await sheetsDb.mutate((draft) => {
-      const record = {
-        id: generateId('shop'),
-        itemName,
-        quantity,
-        unit,
-        estimatedPrice,
-        priority,
-        status: 'needed',
-        addedByName: user.name,
-        boughtByName: '',
-        createdAt: new Date().toISOString()
-      };
-      draft.Shopping_List.push(record);
-      return record;
+    const created = await neonDb.createShoppingItem({
+      itemName,
+      quantity,
+      unit,
+      estimatedPrice,
+      priority,
+      actingUser: user
     });
     return NextResponse.json({ item: created }, { status: 201 });
   } catch {

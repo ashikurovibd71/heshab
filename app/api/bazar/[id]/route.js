@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { sheetsDb, appendActivityLog } from '@/db/sheetsDb';
+import { neonDb } from '@/db/neonDb';
 import { getCurrentUser } from '@/lib/auth';
 
 export async function DELETE(request, context) {
@@ -8,24 +8,7 @@ export async function DELETE(request, context) {
 
   const { id } = await context.params;
   try {
-    await sheetsDb.mutate((draft) => {
-      const idx = draft.Bazar.findIndex((b) => b.id === id);
-      if (idx === -1) throw new Error('NOT_FOUND');
-      const target = draft.Bazar[idx];
-      if (user.role !== 'manager' && target.addedById !== user.id && target.buyerId !== user.id) {
-        throw new Error('FORBIDDEN');
-      }
-      draft.Bazar.splice(idx, 1);
-      draft.Bazar_Items = draft.Bazar_Items.filter((it) => it.bazarId !== id);
-      appendActivityLog(draft, {
-        user,
-        date: target.date,
-        action: 'delete',
-        category: 'বাজার',
-        summary: `মুছে ফেলা হয়েছে: ${target.itemsSummary}`,
-        amount: target.totalAmount
-      });
-    });
+    await neonDb.deleteBazar(id, user);
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err.message === 'NOT_FOUND') {

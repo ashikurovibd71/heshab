@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { sheetsDb, generateId } from '@/db/sheetsDb';
+import { neonDb } from '@/db/neonDb';
 import { getCurrentUser, sanitizeUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -8,8 +8,8 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' }, { status: 401 });
-  const state = await sheetsDb.readState();
-  return NextResponse.json({ members: (state.Users || []).map(sanitizeUser) });
+  const users = await neonDb.listUsers();
+  return NextResponse.json({ members: users.map(sanitizeUser) });
 }
 
 export async function POST(request) {
@@ -39,23 +39,13 @@ export async function POST(request) {
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const created = await sheetsDb.mutate((draft) => {
-      if (draft.Users.some((u) => String(u.username || '').toLowerCase() === username)) {
-        throw new Error('DUPLICATE_USERNAME');
-      }
-      const member = {
-        id: generateId('usr'),
-        name,
-        username,
-        phone,
-        room,
-        role,
-        passwordHash,
-        active: true,
-        createdAt: new Date().toISOString()
-      };
-      draft.Users.push(member);
-      return member;
+    const created = await neonDb.createUser({
+      name,
+      username,
+      phone,
+      room,
+      role,
+      passwordHash
     });
     return NextResponse.json({ member: sanitizeUser(created) }, { status: 201 });
   } catch (err) {

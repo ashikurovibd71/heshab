@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { sheetsDb, computeMonthSummary, formatLocalDate, round2 } from '@/db/sheetsDb';
+import { neonDb, computeMonthSummary, formatLocalDate, round2 } from '@/db/neonDb';
 import { getCurrentUser, isValidMonthStr } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -8,7 +8,7 @@ export async function GET(request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' }, { status: 401 });
 
-  const state = await sheetsDb.readState();
+  const state = await neonDb.readState();
   const { searchParams } = new URL(request.url);
   const currentMonth = formatLocalDate(0).slice(0, 7);
   const monthParam = searchParams.get('month');
@@ -16,7 +16,6 @@ export async function GET(request) {
   const scope = searchParams.get('scope') === 'all' ? 'all' : 'mine';
   const typeFilter = searchParams.get('type') || 'all';
 
-  // Collect all months present in the database
   const monthSet = new Set([currentMonth]);
   for (const col of ['Bazar', 'Bills']) {
     for (const row of state[col] || []) {
@@ -25,7 +24,6 @@ export async function GET(request) {
   }
   const sortedMonths = Array.from(monthSet).sort().reverse();
 
-  // Compute monthly breakdown for the logged-in user across all months
   const monthlyBreakdown = [];
   const allTime = {
     bazarShare: 0,
@@ -59,7 +57,6 @@ export async function GET(request) {
     allTime.bazarShare = round2(allTime.bazarShare + mine.bazarShare);
     allTime.billShare = round2(allTime.billShare + mine.billShare);
     allTime.totalExpense = round2(allTime.totalExpense + mine.totalExpense);
-    allTime.cashDeposited = round2(allTime.cashDeposited + mine.cashDeposited);
     allTime.selfPaidBazar = round2(allTime.selfPaidBazar + mine.selfPaidBazar);
     allTime.selfPaidBills = round2(allTime.selfPaidBills + mine.selfPaidBills);
     allTime.selfPaid = round2(allTime.selfPaid + mine.selfPaid);
@@ -71,7 +68,6 @@ export async function GET(request) {
   const myMonthSummary =
     monthlyBreakdown.find((m) => m.month === activeMonth) || monthlyBreakdown[0];
 
-  // Build unified transaction history
   const transactions = [];
 
   for (const b of state.Bazar || []) {

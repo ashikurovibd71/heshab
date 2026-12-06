@@ -3,14 +3,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { apiFetch } from '@/lib/apiClient';
 
-export default function AuthView({ hasUsers = true, hostelName = 'হোস্টেল টালি খাতা', onAuthSuccess, onSheetConnected, onInstallApp, showToast }) {
+export default function AuthView({ hasUsers = true, hostelName = 'হোস্টেল টালি খাতা', onAuthSuccess, onInstallApp, showToast }) {
   const [mode, setMode] = useState(hasUsers ? 'login' : 'register');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [showConnectSheet, setShowConnectSheet] = useState(false);
-  const [bootstrapUrl, setBootstrapUrl] = useState('');
-  const [bootstrapSecret, setBootstrapSecret] = useState('');
-  const [connecting, setConnecting] = useState(false);
 
   const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -114,73 +110,6 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
             <p className="demo-title" style={{ margin: 0 }}>
               ✨ এটি নতুন খাতা। প্রথম অ্যাকাউন্ট তৈরি করলে আপনি স্বয়ংক্রিয়ভাবে <strong>হোস্টেল ম্যানেজার</strong> হিসেবে যুক্ত হবেন।
             </p>
-            <div style={{ marginTop: '0.5rem' }}>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={() => setShowConnectSheet((v) => !v)}
-              >
-                {showConnectSheet ? 'বন্ধ করুন' : '☁ আগে থেকেই Google Sheet থাকলে কানেক্ট করুন'}
-              </button>
-            </div>
-            {showConnectSheet && (
-              <div style={{ marginTop: '0.75rem' }}>
-                <div className="field" style={{ marginBlockEnd: '0.5rem' }}>
-                  <label htmlFor="boot-url">Apps Script Web App URL</label>
-                  <input
-                    type="text"
-                    id="boot-url"
-                    placeholder="https://script.google.com/macros/s/.../exec"
-                    value={bootstrapUrl}
-                    onChange={(e) => setBootstrapUrl(e.target.value)}
-                  />
-                </div>
-                <div className="field" style={{ marginBlockEnd: '0.5rem' }}>
-                  <label htmlFor="boot-secret">গোপন কোড (ঐচ্ছিক)</label>
-                  <input
-                    type="password"
-                    id="boot-secret"
-                    placeholder="ঐচ্ছিক"
-                    value={bootstrapSecret}
-                    onChange={(e) => setBootstrapSecret(e.target.value)}
-                  />
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={connecting || !bootstrapUrl.trim()}
-                  onClick={async () => {
-                    setConnecting(true);
-                    setError('');
-                    try {
-                      const res = await apiFetch('/api/sync', {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          enabled: true,
-                          mode: 'apps_script',
-                          appsScriptUrl: bootstrapUrl.trim(),
-                          appsScriptSecret: bootstrapSecret,
-                          initialAction: 'pull'
-                        })
-                      });
-                      const d = await res.json();
-                      if (!res.ok) {
-                        setError(d.error || 'Google Sheet কানেক্ট করা যায়নি।');
-                        return;
-                      }
-                      showToast('Google Sheet থেকে সব তথ্য আনা হয়েছে!', 'success');
-                      setShowConnectSheet(false);
-                      if (onSheetConnected) onSheetConnected(d.hasUsers);
-                    } finally {
-                      setConnecting(false);
-                    }
-                  }}
-                >
-                  {connecting ? 'কানেক্ট হচ্ছে...' : 'Google Sheet কানেক্ট ও ডাটা আনুন'}
-                </button>
-              </div>
-            )}
           </div>
         )}
 

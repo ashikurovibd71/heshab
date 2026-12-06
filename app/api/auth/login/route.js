@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { sheetsDb } from '@/db/sheetsDb';
+import { neonDb } from '@/db/neonDb';
 import { sanitizeUser, createSessionToken, attachSessionCookie } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -16,12 +16,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'ইউজারনেম এবং পাসওয়ার্ড দিন।' }, { status: 400 });
     }
 
-    const state = await sheetsDb.readState();
-    const user = (state.Users || []).find((u) => {
-      const uname = String(u.username || '').trim().toLowerCase();
-      const phone = String(u.phone || '').trim();
-      return uname === loginKey || (phone && phone === rawId);
-    });
+    const user = await neonDb.findUserByLogin(rawId);
 
     if (!user) {
       return NextResponse.json({ error: 'ভুল ইউজারনেম অথবা পাসওয়ার্ড।' }, { status: 401 });

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { sheetsDb } from '@/db/sheetsDb';
+import { neonDb } from '@/db/neonDb';
 import { getCurrentUser, sanitizeUser } from '@/lib/auth';
 
 export async function PATCH(request, context) {
@@ -20,20 +20,18 @@ export async function PATCH(request, context) {
     }
     const newHash = newPassword ? await bcrypt.hash(newPassword, 10) : null;
 
-    const updated = await sheetsDb.mutate((draft) => {
-      const idx = draft.Users.findIndex((u) => u.id === targetId);
-      if (idx === -1) throw new Error('NOT_FOUND');
-      const u = draft.Users[idx];
-      if (body.name !== undefined) u.name = String(body.name).trim() || u.name;
-      if (body.phone !== undefined) u.phone = String(body.phone).trim();
-      if (body.room !== undefined) u.room = String(body.room).trim();
-      if (user.role === 'manager') {
-        if (body.role === 'manager' || body.role === 'member') u.role = body.role;
-        if (typeof body.active === 'boolean') u.active = body.active;
-      }
-      if (newHash) u.passwordHash = newHash;
-      return u;
-    });
+    const patch = {
+      name: body.name,
+      phone: body.phone,
+      room: body.room,
+      passwordHash: newHash
+    };
+    if (user.role === 'manager') {
+      if (body.role === 'manager' || body.role === 'member') patch.role = body.role;
+      if (typeof body.active === 'boolean') patch.active = body.active;
+    }
+
+    const updated = await neonDb.updateUser(targetId, patch);
     return NextResponse.json({ member: sanitizeUser(updated) });
   } catch (err) {
     if (err.message === 'NOT_FOUND') {

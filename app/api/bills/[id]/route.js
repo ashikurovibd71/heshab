@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { sheetsDb, appendActivityLog } from '@/db/sheetsDb';
+import { neonDb } from '@/db/neonDb';
 import { getCurrentUser } from '@/lib/auth';
 
 export async function DELETE(request, context) {
@@ -8,23 +8,7 @@ export async function DELETE(request, context) {
 
   const { id } = await context.params;
   try {
-    await sheetsDb.mutate((draft) => {
-      const idx = draft.Bills.findIndex((b) => b.id === id);
-      if (idx === -1) throw new Error('NOT_FOUND');
-      const target = draft.Bills[idx];
-      if (user.role !== 'manager' && target.addedByName !== user.name && target.paidByMemberId !== user.id) {
-        throw new Error('FORBIDDEN');
-      }
-      draft.Bills.splice(idx, 1);
-      appendActivityLog(draft, {
-        user,
-        date: target.date,
-        action: 'delete',
-        category: 'বিল',
-        summary: `মুছে ফেলা হয়েছে: ${target.category} - ${target.title}`,
-        amount: target.amount
-      });
-    });
+    await neonDb.deleteBill(id, user);
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err.message === 'NOT_FOUND') return NextResponse.json({ error: 'বিল পাওয়া যায়নি।' }, { status: 404 });
