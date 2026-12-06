@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>অফলাইন — হোস্টেল টালি খাতা</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      background: #f5f2eb;
+      color: #1c242b;
+      font-family: system-ui, -apple-system, sans-serif;
+      text-align: center;
+    }
+    .box {
+      max-width: 380px;
+      background: #ffffff;
+      border: 1px solid #dfd9ce;
+      border-top: 5px solid #0f766e;
+      border-radius: 14px;
+      padding: 1.75rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    }
+    h1 { font-size: 1.35rem; margin: 0.5rem 0; }
+    p { color: #55606d; font-size: 0.95rem; margin-bottom: 1.25rem; }
+    button {
+      background: #0f766e;
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 0.75rem 1.25rem;
+      font: inherit;
+      font-weight: 600;
+      min-height: 44px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div style="font-size: 2.5rem;">📒</div>
+    <h1>ইন্টারনেট / সার্ভার সংযোগ নেই</h1>
+    <p>হোস্টেল টালি খাতার সার্ভারের সাথে সংযোগ পাওয়া যাচ্ছে না। Wi-Fi চেক করে আবার চেষ্টা করুন।</p>
+    <button type="button" onclick="window.location.reload()">আবার চেষ্টা করুন</button>
+  </div>
+</body>
+</html>

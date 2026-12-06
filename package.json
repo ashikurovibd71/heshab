@@ -1,0 +1,16 @@
+{
+  "name": "hostel-tally-khata",
+  "version": "1.0.0",
+  "description": "হোস্টেল টালি খাতা - Hostel Meal, Bazar & Expense Management System backed by Google Sheets",
+  "scripts": {
+    "dev": "next dev -p 3456",
+    "build": "next build",
+    "start": "next start -p 3456"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "next": "^15.1.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}
