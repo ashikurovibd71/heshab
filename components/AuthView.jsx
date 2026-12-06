@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { apiFetch, setStoredToken } from '@/lib/apiClient';
+import { apiFetch } from '@/lib/apiClient';
 
 export default function AuthView({ hasUsers = true, hostelName = 'হোস্টেল টালি খাতা', onAuthSuccess, onSheetConnected, onInstallApp, showToast }) {
   const [mode, setMode] = useState(hasUsers ? 'login' : 'register');
@@ -54,7 +54,6 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
         setError(data.error || 'লগইন ব্যর্থ হয়েছে।');
         return;
       }
-      if (data.token) setStoredToken(data.token);
       showToast(`স্বাগতম, ${data.user.name}!`, 'success');
       onAuthSuccess(data.user);
     } catch {
@@ -90,7 +89,6 @@ export default function AuthView({ hasUsers = true, hostelName = 'হোস্�
         setError(data.error || 'রেজিস্ট্রেশন ব্যর্থ হয়েছে।');
         return;
       }
-      if (data.token) setStoredToken(data.token);
       showToast(`অ্যাকাউন্ট তৈরি হয়েছে, স্বাগতম ${data.user.name}!`, 'success');
       onAuthSuccess(data.user);
     } catch {

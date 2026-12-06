@@ -423,15 +423,12 @@ function createEmptyState() {
   };
 }
 
+const REALTIME_COALESCE_MS = 2500;
+
 class SheetsDatabase {
   constructor() {
     this.state = null;
     this.lockPromise = Promise.resolve();
-    this.pushQueue = Promise.resolve();
-    this.pendingPushSnapshot = null;
-    this.inFlightPushCount = 0;
-    this.mutateSeq = 0;
-    this.lastMutateAt = 0;
     this.lastPullAt = 0;
     this.pullInFlightPromise = null;
   }
@@ -440,25 +437,6 @@ class SheetsDatabase {
     const run = this.lockPromise.then(() => fn());
     this.lockPromise = run.catch(() => {});
     return run;
-  }
-
-  _scheduleGooglePush(snapshot) {
-    if (!loadGoogleConfig().enabled) return;
-    this.pendingPushSnapshot = snapshot;
-    this.inFlightPushCount++;
-    this.pushQueue = this.pushQueue.then(async () => {
-      const toPush = this.pendingPushSnapshot;
-      this.pendingPushSnapshot = null;
-      try {
-        if (toPush) {
-          await pushToGoogleSheets(toPush, SHEET_SCHEMAS);
-        }
-      } catch {
-        // Local buffer saved; sync status records any transient error
-      } finally {
-        this.inFlightPushCount = Math.max(0, this.inFlightPushCount - 1);
-      }
-    });
   }
 
   _normalizeStateDates(state) {
@@ -483,45 +461,8 @@ class SheetsDatabase {
     return Boolean(this.pullInFlightPromise);
   }
 
-  triggerBackgroundPullIfStale(maxAgeMs = 10000) {
-    if (!loadGoogleConfig().enabled) return false;
-    if (this.pullInFlightPromise) return true;
-    if (this.inFlightPushCount > 0 || this.pendingPushSnapshot) return false;
-    if (Date.now() - this.lastMutateAt < 10000) return false;
-    if (Date.now() - this.lastPullAt < maxAgeMs) return false;
-
-    const startSeq = this.mutateSeq;
-    this.pullInFlightPromise = (async () => {
-      try {
-        const raw = await pullFromGoogleSheets(SHEET_SCHEMAS);
-        if (
-          this.mutateSeq !== startSeq ||
-          this.inFlightPushCount > 0 ||
-          this.pendingPushSnapshot ||
-          Date.now() - this.lastMutateAt < 10000
-        ) {
-          return;
-        }
-        const pulled = this._parseRawSheetsTable(raw);
-        await this.withLock(async () => {
-          if (this.mutateSeq !== startSeq || this.inFlightPushCount > 0 || this.pendingPushSnapshot) {
-            return;
-          }
-          // Preserve existing users if remote sheet happened to return empty Users
-          if ((pulled.Users || []).length === 0 && (this.state?.Users || []).length > 0) {
-            return;
-          }
-          this._saveLocalCache(pulled);
-          this.state = pulled;
-          this.lastPullAt = Date.now();
-        });
-      } catch {
-        // Ignore transient background pull failures
-      } finally {
-        this.pullInFlightPromise = null;
-      }
-    })();
-    return true;
+  triggerBackgroundPullIfStale() {
+    return false;
   }
 
   _parseRawSheetsTable(rawSheets) {
@@ -562,90 +503,104 @@ class SheetsDatabase {
     fs.renameSync(TMP_CACHE_PATH, CACHE_PATH);
   }
 
-  async _ensureLoaded() {
-    if (this.state) return;
-    let localCached = null;
-    if (fs.existsSync(CACHE_PATH)) {
-      try {
-        localCached = JSON.parse(fs.readFileSync(CACHE_PATH, 'utf8'));
-      } catch {
-        localCached = null;
-      }
-    }
-
-    if (localCached && (localCached.Users || []).length > 0) {
-      this._normalizeStateDates(localCached);
-      this.state = localCached;
-      this.triggerBackgroundPullIfStale(0);
-      return;
-    }
-
+  async _pullRealtimeLocked() {
     if (loadGoogleConfig().enabled) {
-      try {
-        const raw = await pullFromGoogleSheets(SHEET_SCHEMAS);
-        const pulled = this._parseRawSheetsTable(raw);
-        this._saveLocalCache(pulled);
-        this.state = pulled;
-        this.lastPullAt = Date.now();
+      const raw = await pullFromGoogleSheets(SHEET_SCHEMAS);
+      const pulled = this._parseRawSheetsTable(raw);
+      this.state = pulled;
+      this.lastPullAt = Date.now();
+      return pulled;
+    }
+    if (!this.state) {
+      this.state = createEmptyState();
+    }
+    return this.state;
+  }
+
+  async _ensureLoaded() {
+    if (loadGoogleConfig().enabled) {
+      if (this.state && Date.now() - this.lastPullAt < REALTIME_COALESCE_MS) {
         return;
-      } catch {
-        // Fallback to local cache if Google Sheets unreachable
+      }
+      try {
+        await this._pullRealtimeLocked();
+        return;
+      } catch (err) {
+        if (this.state) return;
+        throw err;
       }
     }
-    if (localCached) {
-      this._normalizeStateDates(localCached);
-      this.state = localCached;
-      return;
+    if (!this.state) {
+      this.state = createEmptyState();
     }
-    this.state = createEmptyState();
-    this._saveLocalCache(this.state);
   }
 
   async ensureReady() {
-    if (this.state) return;
-    return this.withLock(() => this._ensureLoaded());
+    return this.readState();
   }
 
   async readState() {
-    if (this.state) {
-      return JSON.parse(JSON.stringify(this.state));
+    if (loadGoogleConfig().enabled) {
+      if (this.state && Date.now() - this.lastPullAt < REALTIME_COALESCE_MS) {
+        return JSON.parse(JSON.stringify(this.state));
+      }
+      if (!this.pullInFlightPromise) {
+        this.pullInFlightPromise = this.withLock(async () => {
+          if (this.state && Date.now() - this.lastPullAt < REALTIME_COALESCE_MS) {
+            return JSON.parse(JSON.stringify(this.state));
+          }
+          try {
+            const pulled = await this._pullRealtimeLocked();
+            return JSON.parse(JSON.stringify(pulled));
+          } catch (err) {
+            if (this.state) return JSON.parse(JSON.stringify(this.state));
+            throw err;
+          }
+        }).finally(() => {
+          this.pullInFlightPromise = null;
+        });
+      }
+      return this.pullInFlightPromise;
     }
-    return this.withLock(async () => {
-      await this._ensureLoaded();
-      return JSON.parse(JSON.stringify(this.state));
-    });
+
+    if (!this.state) this.state = createEmptyState();
+    return JSON.parse(JSON.stringify(this.state));
   }
 
   async mutate(mutatorFn) {
-    const snapshot = await this.withLock(async () => {
-      await this._ensureLoaded();
+    return this.withLock(async () => {
+      if (loadGoogleConfig().enabled) {
+        if (!this.state || Date.now() - this.lastPullAt >= REALTIME_COALESCE_MS) {
+          await this._pullRealtimeLocked();
+        }
+      } else if (!this.state) {
+        this.state = createEmptyState();
+      }
+
       const draft = JSON.parse(JSON.stringify(this.state));
       const result = await mutatorFn(draft);
-      this.mutateSeq++;
-      this.lastMutateAt = Date.now();
-      this._saveLocalCache(draft);
+      draft.Monthly_Summary = buildAllMonthlySummaryRows(draft);
+
+      if (loadGoogleConfig().enabled) {
+        await pushToGoogleSheets(draft, SHEET_SCHEMAS);
+        this.lastPullAt = Date.now();
+      }
       this.state = draft;
-      return { result, snapshot: JSON.parse(JSON.stringify(draft)) };
+      return result;
     });
-    this._scheduleGooglePush(snapshot.snapshot);
-    return snapshot.result;
   }
 
   async syncPushNow() {
     return this.withLock(async () => {
-      await this._ensureLoaded();
-      this._saveLocalCache(this.state);
+      if (!this.state) await this._ensureLoaded();
+      this.state.Monthly_Summary = buildAllMonthlySummaryRows(this.state);
       return pushToGoogleSheets(this.state, SHEET_SCHEMAS);
     });
   }
 
   async syncPullNow() {
     return this.withLock(async () => {
-      const raw = await pullFromGoogleSheets(SHEET_SCHEMAS);
-      const pulled = this._parseRawSheetsTable(raw);
-      this._saveLocalCache(pulled);
-      this.state = pulled;
-      this.lastPullAt = Date.now();
+      await this._pullRealtimeLocked();
       return getGoogleSyncStatus();
     });
   }
